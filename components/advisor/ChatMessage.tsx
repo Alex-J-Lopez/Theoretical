@@ -1,0 +1,49 @@
+import type { UIMessage } from 'ai';
+
+import { ToolPart } from './ToolPart';
+
+type ChatMessageProps = {
+  message: UIMessage;
+};
+
+export function ChatMessage({ message }: ChatMessageProps) {
+  const isUser = message.role === 'user';
+
+  return (
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+      <div
+        className={`max-w-[90%] rounded-2xl px-4 py-3 ${
+          isUser
+            ? 'bg-mint/15 text-foreground'
+            : 'border border-border bg-card text-foreground'
+        }`}
+      >
+        <div className="flex flex-col gap-3">
+          {message.parts.map((part, index) => {
+            if (part.type === 'text') {
+              return (
+                <p
+                  key={`${message.id}-text-${index}`}
+                  className="whitespace-pre-wrap text-sm leading-relaxed"
+                >
+                  {part.text}
+                </p>
+              );
+            }
+
+            if (
+              part.type === 'tool-getBudgetOverview' ||
+              part.type === 'tool-getEnvelopeStatus'
+            ) {
+              return (
+                <ToolPart key={`${message.id}-tool-${index}`} part={part} />
+              );
+            }
+
+            return null;
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

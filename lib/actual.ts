@@ -1,0 +1,99 @@
+import * as api from '@actual-app/api';
+
+import { currentMonth } from './month';
+import type { BudgetData, Envelope } from './types';
+
+export type { BudgetData, BudgetSummary, Envelope } from './types';
+
+type BudgetCategory = {
+  id: string;
+  name: string;
+  budgeted?: number;
+  spent?: number;
+  balance?: number;
+};
+
+type BudgetGroup = {
+  id: string;
+  name: string;
+  is_income?: boolean;
+  categories?: BudgetCategory[];
+};
+
+let ready: Promise<void> | null = null;
+
+function getConfig() {
+  const syncId = process.env.ACTUAL_SYNC_ID;
+  if (!syncId) {
+    throw new Error(
+      'Missing ACTUAL_SYNC_ID. Set it in .env.local (Settings → Advanced → Sync ID).',
+    );
+  }
+
+  return {
+    syncId,
+    dataDir: process.env.ACTUAL_DATA_DIR ?? '.data',
+    serverURL: process.env.ACTUAL_SERVER_URL ?? 'http://localhost:5006',
+    password: process.env.ACTUAL_PASSWORD ?? '',
+    encryptPassword: process.env.ACTUAL_ENCRYPT_PASSWORD,
+  };
+}
+
+function ensureConnected() {
+  if (!ready) {
+    ready = (async () => {
+      const { dataDir, serverURL, password, syncId, encryptPassword } =
+        getConfig();
+
+      await api.init({ dataDir, serverURL, password });
+      await api.downloadBudget(syncId, {
+        password: encryptPassword || undefined,
+      });
+      await api.sync();
+    })();
+  }
+  return ready;
+}
+
+export function resetConnection() {
+  ready = null;
+}
+
+export async function connect() {
+  resetConnection();
+  await ensureConnected();
+}
+
+export async function getCurrentMonthBudget(): Promise<BudgetData> {
+  await ensureConnected();
+
+  const month = currentMonth();
+  const raw = await api.getBudgetMonth(month);
+  const groups = raw.categoryGroups as BudgetGroup[];
+
+  const envelopes: Envelope[] = groups
+    .filter(group => !group.is_income)
+    .flatMap(group =>
+      (group.categories ?? []).map(cat => ({
+        id: cat.id,
+        name: cat.name,
+        groupId: group.id,
+        groupName: group.name,
+        budgeted: cat.budgeted ?? 0,
+        spent: cat.spent ?? 0,
+        balance: cat.balance ?? 0,
+      })),
+    );
+
+  return {
+    month,
+    summary: {
+      toBudget: raw.toBudget,
+      totalBudgeted: raw.totalBudgeted,
+      totalSpent: raw.totalSpent,
+      totalBalance: raw.totalBalance,
+      totalIncome: raw.totalIncome,
+    },
+    envelopes,
+  };
+}

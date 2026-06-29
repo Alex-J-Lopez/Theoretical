@@ -9,6 +9,7 @@ type ChatInputProps = {
   status: ChatStatus;
 };
 
+/** Sticky chat input with Enter-to-send and streaming disabled state. */
 export function ChatInput({
   value,
   onChange,
@@ -17,6 +18,7 @@ export function ChatInput({
 }: ChatInputProps) {
   const isStreaming = status === 'streaming' || status === 'submitted';
 
+  /** Submits the form unless empty or a response is streaming. */
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!value.trim() || isStreaming) {
@@ -25,6 +27,7 @@ export function ChatInput({
     onSubmit();
   }
 
+  /** Sends on Enter; Shift+Enter inserts a newline. */
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();

@@ -1,5 +1,6 @@
 import { connect } from '@/lib/actual';
 
+/** Forces a reconnect and sync to the Actual sync server. */
 export async function POST() {
   try {
     await connect();

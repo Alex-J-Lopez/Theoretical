@@ -1,5 +1,6 @@
 import { getCurrentMonthBudget } from '@/lib/actual';
 
+/** Returns the current month's budget data as JSON. */
 export async function GET() {
   try {
     const budget = await getCurrentMonthBudget();

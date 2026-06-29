@@ -1,5 +1,6 @@
 import { currentMonth, formatMonthLabel } from './month';
 
+/** Builds the system prompt instructing the advisor to use budget tools. */
 export function advisorSystemPrompt(): string {
   const month = currentMonth();
   const monthLabel = formatMonthLabel(month);

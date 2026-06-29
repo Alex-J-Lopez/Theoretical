@@ -1,3 +1,4 @@
+/** Returns the current calendar month as `YYYY-MM`. */
 export function currentMonth(): string {
   const now = new Date();
   const year = now.getFullYear();
@@ -5,6 +6,7 @@ export function currentMonth(): string {
   return `${year}-${month}`;
 }
 
+/** Formats a `YYYY-MM` month string for display (e.g. "June 2026"). */
 export function formatMonthLabel(month: string): string {
   const [year, m] = month.split('-');
   const date = new Date(Number(year), Number(m) - 1, 1);

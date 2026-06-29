@@ -10,10 +10,12 @@ type ToolPartProps = {
   part: AdvisorToolPart;
 };
 
+/** Loading placeholder shown while a tool call is in progress. */
 function ToolLoading({ label }: { label: string }) {
   return <p className="text-xs text-muted">{label}</p>;
 }
 
+/** Error state for a failed tool invocation. */
 function ToolError({ message }: { message: string }) {
   return (
     <div className="rounded-lg border border-negative/30 bg-negative/10 px-3 py-2">
@@ -22,6 +24,7 @@ function ToolError({ message }: { message: string }) {
   );
 }
 
+/** Renders getBudgetOverview tool output with summary cards and envelope lists. */
 function BudgetOverviewResult({ data }: { data: BudgetData }) {
   const overspent = data.envelopes.filter(envelope => envelope.balance < 0);
 
@@ -59,6 +62,7 @@ function BudgetOverviewResult({ data }: { data: BudgetData }) {
   );
 }
 
+/** Renders getEnvelopeStatus tool output as an envelope row or name suggestions. */
 function EnvelopeStatusResult({ result }: { result: EnvelopeLookupResult }) {
   if (result.found) {
     return (
@@ -80,6 +84,9 @@ function EnvelopeStatusResult({ result }: { result: EnvelopeLookupResult }) {
   );
 }
 
+/**
+ * Maps AI SDK tool UI parts to budget components (generative UI).
+ */
 export function ToolPart({ part }: ToolPartProps) {
   if (part.type === 'tool-getBudgetOverview') {
     switch (part.state) {

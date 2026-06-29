@@ -22,6 +22,7 @@ type BudgetGroup = {
 
 let ready: Promise<void> | null = null;
 
+/** Loads Actual connection settings from environment variables. */
 function getConfig() {
   const syncId = process.env.ACTUAL_SYNC_ID;
   if (!syncId) {
@@ -39,6 +40,7 @@ function getConfig() {
   };
 }
 
+/** Ensures a single shared connection to Actual is initialized and synced. */
 function ensureConnected() {
   if (!ready) {
     ready = (async () => {
@@ -55,15 +57,20 @@ function ensureConnected() {
   return ready;
 }
 
+/** Clears the cached connection so the next request re-initializes. */
 export function resetConnection() {
   ready = null;
 }
 
+/** Forces a fresh connection and sync to Actual. */
 export async function connect() {
   resetConnection();
   await ensureConnected();
 }
 
+/**
+ * Fetches the current month's budget and maps expense categories to envelopes.
+ */
 export async function getCurrentMonthBudget(): Promise<BudgetData> {
   await ensureConnected();
 

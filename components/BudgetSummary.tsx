@@ -11,6 +11,7 @@ type SummaryCardProps = {
   highlight?: boolean;
 };
 
+/** Renders a single summary metric card. */
 function SummaryCard({ label, amount, highlight }: SummaryCardProps) {
   return (
     <div className="flex flex-1 flex-col gap-1 rounded-xl bg-card px-3 py-3">
@@ -24,6 +25,7 @@ function SummaryCard({ label, amount, highlight }: SummaryCardProps) {
   );
 }
 
+/** To budget, budgeted, and spent summary cards for the current month. */
 export function BudgetSummaryCards({ summary }: BudgetSummaryProps) {
   return (
     <div className="flex gap-2">

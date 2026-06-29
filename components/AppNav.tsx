@@ -8,6 +8,7 @@ const TABS = [
   { href: '/advisor', label: 'Advisor' },
 ] as const;
 
+/** Bottom tab navigation between Budget and Advisor routes. */
 export function AppNav() {
   const pathname = usePathname();
 

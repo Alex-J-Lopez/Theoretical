@@ -11,6 +11,7 @@ import { ChatInput } from './ChatInput';
 import { ChatMessage } from './ChatMessage';
 import { SuggestedPrompts } from './SuggestedPrompts';
 
+/** Advisor chat page with streaming LLM responses and generative tool UI. */
 export function AdvisorPage() {
   const [input, setInput] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -24,6 +25,7 @@ export function AdvisorPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, status]);
 
+  /** Sends a message to the advisor API via AI SDK useChat. */
   function submitMessage(text: string) {
     const trimmed = text.trim();
     if (!trimmed || isBusy) {

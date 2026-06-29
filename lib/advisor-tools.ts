@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { getCurrentMonthBudget } from './actual';
 import type { BudgetData, Envelope, EnvelopeLookupResult } from './types';
 
+/**
+ * Finds an envelope by name using exact, partial, and fuzzy token matching.
+ */
 function findEnvelope(
   envelopes: Envelope[],
   categoryName: string,
@@ -61,6 +64,7 @@ function findEnvelope(
   };
 }
 
+/** Read-only tools exposed to the advisor LLM via AI SDK streamText. */
 export const advisorTools = {
   getBudgetOverview: tool({
     description:

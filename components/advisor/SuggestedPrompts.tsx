@@ -11,6 +11,7 @@ const PROMPTS = [
   'Which envelopes am I overspending?',
 ];
 
+/** Starter prompt chips shown before the first message. */
 export function SuggestedPrompts({
   onSelect,
   disabled = false,

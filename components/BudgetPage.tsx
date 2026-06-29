@@ -14,6 +14,7 @@ type BudgetState =
   | { status: 'error'; message: string }
   | { status: 'ready'; data: BudgetData };
 
+/** Groups flat envelope list by category group for section rendering. */
 function groupEnvelopes(data: BudgetData) {
   const groups = new Map<string, { name: string; envelopes: BudgetData['envelopes'] }>();
 
@@ -32,12 +33,14 @@ function groupEnvelopes(data: BudgetData) {
   return Array.from(groups.values());
 }
 
+/** Main budget page — fetches and displays the current month's envelopes. */
 export function BudgetPage() {
   const [state, setState] = useState<BudgetState>({ status: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
 
+    /** Fetches budget JSON from the API on mount. */
     async function load() {
       try {
         const res = await fetch('/api/budget');

@@ -1,3 +1,5 @@
+/** Shared budget and advisor types used by API routes and UI components. */
+
 export type Envelope = {
   id: string;
   name: string;

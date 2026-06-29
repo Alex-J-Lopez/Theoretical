@@ -3,6 +3,7 @@ import type { NextConfig } from 'next';
 
 loadEnvConfig(process.cwd());
 
+/** Parses a comma-separated list of dev origins from an env var. */
 function parseAllowedDevOrigins(value: string | undefined): string[] {
   if (!value?.trim()) {
     return [];

@@ -11,6 +11,9 @@ import { getLemonadeModel } from '@/lib/lemonade';
 
 export const maxDuration = 60;
 
+/**
+ * Streams an advisor chat response with tool calling and generative UI parts.
+ */
 export async function POST(request: Request) {
   try {
     const { messages }: { messages: UIMessage[] } = await request.json();

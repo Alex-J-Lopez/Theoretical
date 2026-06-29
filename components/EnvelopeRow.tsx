@@ -7,6 +7,7 @@ type EnvelopeRowProps = {
   envelope: Envelope;
 };
 
+/** Single envelope row showing budgeted, spent, and remaining balance. */
 export function EnvelopeRow({ envelope }: EnvelopeRowProps) {
   const isOverspent = envelope.balance < 0;
 

@@ -6,6 +6,7 @@ type ChatMessageProps = {
   message: UIMessage;
 };
 
+/** Renders a single chat message bubble with text and tool parts. */
 export function ChatMessage({ message }: ChatMessageProps) {
   const isUser = message.role === 'user';
 

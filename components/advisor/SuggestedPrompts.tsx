@@ -14,7 +14,7 @@ const PROMPTS = [
   'Show recent transactions',
   'Compare groceries and dining',
   'What if I moved $50 from groceries to dining?',
-  'Top payees this month',
+  'How did I do last month?',
   'Suggest a category for Amazon',
 ];
 

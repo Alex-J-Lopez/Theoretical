@@ -22,69 +22,80 @@ import {
   previewReallocation,
   suggestCategory,
 } from './advisor-data';
-import { getCurrentMonthBudget } from './actual';
+import { getBudgetForMonth } from './actual';
 import type { BudgetData, EnvelopeLookupResult } from './types';
+
+const monthField = {
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional()
+    .describe(
+      'Budget month as YYYY-MM (e.g. 2025-03 for March 2025). Omit for the current month.',
+    ),
+};
 
 /** Read-only tools exposed to the advisor LLM via AI SDK streamText. */
 export const advisorTools = {
   getBudgetOverview: tool({
     description:
-      'Get the current month budget summary and all expense envelopes with budgeted, spent, and balance amounts.',
-    inputSchema: z.object({}),
-    execute: async (): Promise<BudgetData> => getCurrentMonthBudget(),
+      'Get a budget month summary and all expense envelopes with budgeted, spent, and balance amounts.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }): Promise<BudgetData> => getBudgetForMonth(month),
   }),
 
   getEnvelopeStatus: tool({
     description:
-      'Look up a single expense envelope by category name for the current month.',
+      'Look up a single expense envelope by category name for a budget month.',
     inputSchema: z.object({
       categoryName: z
         .string()
         .describe('The envelope or category name, e.g. Groceries'),
+      ...monthField,
     }),
-    execute: async ({ categoryName }): Promise<EnvelopeLookupResult> => {
-      const budget = await getCurrentMonthBudget();
+    execute: async ({ categoryName, month }): Promise<EnvelopeLookupResult> => {
+      const budget = await getBudgetForMonth(month);
       return findEnvelope(budget.envelopes, categoryName);
     },
   }),
 
   getOverspendingSummary: tool({
     description:
-      'Get all overspent envelopes and total amount over budget for the current month.',
-    inputSchema: z.object({}),
-    execute: async () => getOverspendingSummary(),
+      'Get all overspent envelopes and total amount over budget for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getOverspendingSummary(month),
   }),
 
   getToBudgetStatus: tool({
     description:
-      'Get how much money is left to budget (zero-based budgeting to-budget amount).',
-    inputSchema: z.object({}),
-    execute: async () => getToBudgetStatus(),
+      'Get how much money is left to budget (zero-based budgeting to-budget amount) for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getToBudgetStatus(month),
   }),
 
   getBudgetHealth: tool({
     description:
-      'Get an overall budget health assessment with status (healthy, warning, critical) and verdict.',
-    inputSchema: z.object({}),
-    execute: async () => getBudgetHealth(),
+      'Get an overall budget health assessment with status (healthy, warning, critical) and verdict for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getBudgetHealth(month),
   }),
 
   getEnvelopeProgress: tool({
     description:
-      'Get spending progress (percent of budget used) for all expense envelopes.',
-    inputSchema: z.object({}),
-    execute: async () => getEnvelopeProgress(),
+      'Get spending progress (percent of budget used) for all expense envelopes in a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getEnvelopeProgress(month),
   }),
 
   compareEnvelopes: tool({
-    description:
-      'Compare two expense envelopes side by side for the current month.',
+    description: 'Compare two expense envelopes side by side for a budget month.',
     inputSchema: z.object({
       categoryA: z.string().describe('First category name'),
       categoryB: z.string().describe('Second category name'),
+      ...monthField,
     }),
-    execute: async ({ categoryA, categoryB }) =>
-      compareEnvelopes(categoryA, categoryB),
+    execute: async ({ categoryA, categoryB, month }) =>
+      compareEnvelopes(categoryA, categoryB, month),
   }),
 
   getSpendingPace: tool({
@@ -92,13 +103,15 @@ export const advisorTools = {
       'Check if spending pace for a category is on track relative to the day of the month.',
     inputSchema: z.object({
       categoryName: z.string().describe('Category or envelope name'),
+      ...monthField,
     }),
-    execute: async ({ categoryName }) => getSpendingPace(categoryName),
+    execute: async ({ categoryName, month }) =>
+      getSpendingPace(categoryName, month),
   }),
 
   getTopSpendingCategories: tool({
     description:
-      'Get top spending categories ranked by amount spent this month.',
+      'Get top spending categories ranked by amount spent in a budget month.',
     inputSchema: z.object({
       limit: z
         .number()
@@ -106,8 +119,10 @@ export const advisorTools = {
         .max(10)
         .optional()
         .describe('Number of categories to return (default 5)'),
+      ...monthField,
     }),
-    execute: async ({ limit }) => getTopSpendingCategories(limit ?? 5),
+    execute: async ({ limit, month }) =>
+      getTopSpendingCategories(limit ?? 5, month),
   }),
 
   getAccounts: tool({
@@ -117,7 +132,7 @@ export const advisorTools = {
   }),
 
   getRecentTransactions: tool({
-    description: 'Get recent transactions for the current month.',
+    description: 'Get recent transactions for a budget month.',
     inputSchema: z.object({
       limit: z
         .number()
@@ -125,31 +140,34 @@ export const advisorTools = {
         .max(30)
         .optional()
         .describe('Max transactions to return (default 15)'),
+      ...monthField,
     }),
-    execute: async ({ limit }) => getRecentTransactions(limit ?? 15),
+    execute: async ({ limit, month }) => getRecentTransactions(limit ?? 15, month),
   }),
 
   getAccountSummary: tool({
     description:
-      'Get a single account with its balance and recent transactions.',
+      'Get a single account with its balance and recent transactions for a budget month.',
     inputSchema: z.object({
       accountName: z.string().describe('Account name or partial match'),
+      ...monthField,
     }),
-    execute: async ({ accountName }) => getAccountDetail(accountName),
+    execute: async ({ accountName, month }) => getAccountDetail(accountName, month),
   }),
 
   getCategoryTransactions: tool({
     description:
-      'Get transactions for a specific expense category this month.',
+      'Get transactions for a specific expense category in a budget month.',
     inputSchema: z.object({
       categoryName: z.string().describe('Category or envelope name'),
+      ...monthField,
     }),
-    execute: async ({ categoryName }) =>
-      getCategoryTransactions(categoryName),
+    execute: async ({ categoryName, month }) =>
+      getCategoryTransactions(categoryName, month),
   }),
 
   getTopPayees: tool({
-    description: 'Get top payees ranked by spending this month.',
+    description: 'Get top payees ranked by spending in a budget month.',
     inputSchema: z.object({
       limit: z
         .number()
@@ -157,13 +175,14 @@ export const advisorTools = {
         .max(10)
         .optional()
         .describe('Number of payees to return (default 5)'),
+      ...monthField,
     }),
-    execute: async ({ limit }) => getTopPayees(limit ?? 5),
+    execute: async ({ limit, month }) => getTopPayees(limit ?? 5, month),
   }),
 
   getSpendingBreakdown: tool({
     description:
-      'Get a visual spending breakdown by category (top categories plus other).',
+      'Get a visual spending breakdown by category (top categories plus other) for a budget month.',
     inputSchema: z.object({
       limit: z
         .number()
@@ -171,21 +190,23 @@ export const advisorTools = {
         .max(8)
         .optional()
         .describe('Number of top categories (default 5)'),
+      ...monthField,
     }),
-    execute: async ({ limit }) => getSpendingBreakdown(limit ?? 5),
+    execute: async ({ limit, month }) => getSpendingBreakdown(limit ?? 5, month),
   }),
 
   getIncomeVsExpenses: tool({
-    description: 'Compare total income vs total expenses for the current month.',
-    inputSchema: z.object({}),
-    execute: async () => getIncomeVsExpenses(),
+    description:
+      'Compare total income vs total expenses for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getIncomeVsExpenses(month),
   }),
 
   getBudgetUtilization: tool({
     description:
-      'Show how much of the total budget has been spent vs remaining.',
-    inputSchema: z.object({}),
-    execute: async () => getBudgetUtilization(),
+      'Show how much of the total budget has been spent vs remaining for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getBudgetUtilization(month),
   }),
 
   previewReallocation: tool({
@@ -198,9 +219,10 @@ export const advisorTools = {
         .number()
         .positive()
         .describe('Dollar amount to move (e.g. 50 for $50)'),
+      ...monthField,
     }),
-    execute: async ({ fromCategory, toCategory, amountDollars }) =>
-      previewReallocation(fromCategory, toCategory, amountDollars),
+    execute: async ({ fromCategory, toCategory, amountDollars, month }) =>
+      previewReallocation(fromCategory, toCategory, amountDollars, month),
   }),
 
   previewCoverOverspending: tool({
@@ -208,9 +230,10 @@ export const advisorTools = {
       'Preview covering an overspent envelope from to-budget (read-only, does not apply changes).',
     inputSchema: z.object({
       categoryName: z.string().describe('Overspent category name'),
+      ...monthField,
     }),
-    execute: async ({ categoryName }) =>
-      previewCoverOverspending(categoryName),
+    execute: async ({ categoryName, month }) =>
+      previewCoverOverspending(categoryName, month),
   }),
 
   suggestCategory: tool({

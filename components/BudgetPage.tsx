@@ -1,9 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import type { BudgetData } from '@/lib/types';
-import { formatMonthLabel } from '@/lib/month';
+import {
+  currentMonth,
+  formatMonthLabel,
+  isAfterCurrentMonth,
+  shiftMonth,
+} from '@/lib/month';
 
 import { AppNav } from '@/components/AppNav';
 import { BudgetSummaryCards } from './BudgetSummary';
@@ -33,17 +38,49 @@ function groupEnvelopes(data: BudgetData) {
   return Array.from(groups.values());
 }
 
-/** Main budget page — fetches and displays the current month's envelopes. */
+type MonthNavButtonProps = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+};
+
+/** Accessible icon button for month navigation. */
+function MonthNavButton({
+  label,
+  onClick,
+  disabled = false,
+  children,
+}: MonthNavButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-card hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Main budget page — fetches and displays envelopes for the selected month. */
 export function BudgetPage() {
+  const [month, setMonth] = useState(currentMonth);
   const [state, setState] = useState<BudgetState>({ status: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
 
-    /** Fetches budget JSON from the API on mount. */
+    /** Fetches budget JSON for the selected month. */
     async function load() {
+      setState({ status: 'loading' });
+
       try {
-        const res = await fetch('/api/budget');
+        const res = await fetch(
+          `/api/budget?month=${encodeURIComponent(month)}`,
+        );
         const json = await res.json();
 
         if (!res.ok) {
@@ -68,17 +105,34 @@ export function BudgetPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [month]);
+
+  const canGoForward = !isAfterCurrentMonth(month);
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-[430px] flex-col bg-background">
       <header className="border-b border-border px-4 py-5">
         <h1 className="text-xl font-semibold text-foreground">Theoretical</h1>
-        {state.status === 'ready' && (
-          <p className="mt-1 text-sm text-muted">
-            {formatMonthLabel(state.data.month)}
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <MonthNavButton
+            label="Previous month"
+            onClick={() => setMonth(m => shiftMonth(m, -1))}
+          >
+            <ChevronLeftIcon />
+          </MonthNavButton>
+
+          <p className="min-w-0 flex-1 text-center text-sm font-medium text-foreground">
+            {formatMonthLabel(month)}
           </p>
-        )}
+
+          <MonthNavButton
+            label="Next month"
+            disabled={!canGoForward}
+            onClick={() => setMonth(m => shiftMonth(m, 1))}
+          >
+            <ChevronRightIcon />
+          </MonthNavButton>
+        </div>
       </header>
 
       <main className="flex flex-1 flex-col gap-4 px-4 py-4">
@@ -130,5 +184,45 @@ export function BudgetPage() {
 
       <AppNav />
     </div>
+  );
+}
+
+function ChevronLeftIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M12.5 15L7.5 10L12.5 5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M7.5 5L12.5 10L7.5 15"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

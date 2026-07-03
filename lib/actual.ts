@@ -1,6 +1,6 @@
 import * as api from '@actual-app/api';
 
-import { currentMonth } from './month';
+import { resolveMonth } from './month';
 import type { BudgetData, Envelope } from './types';
 
 export type { BudgetData, BudgetSummary, Envelope } from './types';
@@ -69,13 +69,14 @@ export async function connect() {
 }
 
 /**
- * Fetches the current month's budget and maps expense categories to envelopes.
+ * Fetches a month's budget and maps expense categories to envelopes.
+ * Defaults to the current calendar month when `month` is omitted.
  */
-export async function getCurrentMonthBudget(): Promise<BudgetData> {
+export async function getBudgetForMonth(month?: string): Promise<BudgetData> {
   await ensureConnected();
 
-  const month = currentMonth();
-  const raw = await api.getBudgetMonth(month);
+  const resolvedMonth = resolveMonth(month);
+  const raw = await api.getBudgetMonth(resolvedMonth);
   const groups = raw.categoryGroups as BudgetGroup[];
 
   const envelopes: Envelope[] = groups
@@ -93,7 +94,7 @@ export async function getCurrentMonthBudget(): Promise<BudgetData> {
     );
 
   return {
-    month,
+    month: resolvedMonth,
     summary: {
       toBudget: raw.toBudget,
       totalBudgeted: raw.totalBudgeted,
@@ -103,4 +104,9 @@ export async function getCurrentMonthBudget(): Promise<BudgetData> {
     },
     envelopes,
   };
+}
+
+/** Fetches the current month's budget (convenience wrapper). */
+export async function getCurrentMonthBudget(): Promise<BudgetData> {
+  return getBudgetForMonth();
 }

@@ -1,7 +1,7 @@
 import * as api from '@actual-app/api';
 
-import { ensureConnected, getCurrentMonthBudget } from './actual';
-import { currentMonth } from './month';
+import { ensureConnected, getBudgetForMonth } from './actual';
+import { resolveMonth } from './month';
 import type {
   AccountDetail,
   AccountItem,
@@ -205,9 +205,11 @@ async function aggregateSpendingByCategory(month: string) {
   return { totalSpent, byCategory: sorted };
 }
 
-/** Summarizes overspent envelopes for the current month. */
-export async function getOverspendingSummary(): Promise<OverspendingSummary> {
-  const budget = await getCurrentMonthBudget();
+/** Summarizes overspent envelopes for a budget month. */
+export async function getOverspendingSummary(
+  month?: string,
+): Promise<OverspendingSummary> {
+  const budget = await getBudgetForMonth(month);
   const overspent = budget.envelopes.filter(envelope => envelope.balance < 0);
   const totalOver = overspent.reduce(
     (sum, envelope) => sum + Math.abs(envelope.balance),
@@ -223,8 +225,8 @@ export async function getOverspendingSummary(): Promise<OverspendingSummary> {
 }
 
 /** Returns how much is left to budget (zero-based budgeting status). */
-export async function getToBudgetStatus(): Promise<ToBudgetStatus> {
-  const budget = await getCurrentMonthBudget();
+export async function getToBudgetStatus(month?: string): Promise<ToBudgetStatus> {
+  const budget = await getBudgetForMonth(month);
   return {
     month: budget.month,
     toBudget: budget.summary.toBudget,
@@ -233,8 +235,8 @@ export async function getToBudgetStatus(): Promise<ToBudgetStatus> {
 }
 
 /** Computes a simple budget health score from overspending and to-budget. */
-export async function getBudgetHealth(): Promise<BudgetHealth> {
-  const budget = await getCurrentMonthBudget();
+export async function getBudgetHealth(month?: string): Promise<BudgetHealth> {
+  const budget = await getBudgetForMonth(month);
   const overspent = budget.envelopes.filter(envelope => envelope.balance < 0);
   const percentEnvelopesOver =
     budget.envelopes.length > 0
@@ -263,8 +265,10 @@ export async function getBudgetHealth(): Promise<BudgetHealth> {
 }
 
 /** Returns progress percentages for all expense envelopes. */
-export async function getEnvelopeProgress(): Promise<EnvelopeProgress> {
-  const budget = await getCurrentMonthBudget();
+export async function getEnvelopeProgress(
+  month?: string,
+): Promise<EnvelopeProgress> {
+  const budget = await getBudgetForMonth(month);
 
   return {
     month: budget.month,
@@ -283,12 +287,13 @@ export async function getEnvelopeProgress(): Promise<EnvelopeProgress> {
   };
 }
 
-/** Compares two envelopes side by side for the current month. */
+/** Compares two envelopes side by side for a budget month. */
 export async function compareEnvelopes(
   categoryA: string,
   categoryB: string,
+  month?: string,
 ): Promise<EnvelopeComparison | { error: string; suggestions: string[] }> {
-  const budget = await getCurrentMonthBudget();
+  const budget = await getBudgetForMonth(month);
   const resultA = findEnvelope(budget.envelopes, categoryA);
   const resultB = findEnvelope(budget.envelopes, categoryB);
 
@@ -309,8 +314,9 @@ export async function compareEnvelopes(
 /** Calculates whether spending pace is on track for a category. */
 export async function getSpendingPace(
   categoryName: string,
+  month?: string,
 ): Promise<SpendingPace | EnvelopeLookupResult> {
-  const budget = await getCurrentMonthBudget();
+  const budget = await getBudgetForMonth(month);
   const lookup = findEnvelope(budget.envelopes, categoryName);
   if (!lookup.found) {
     return lookup;
@@ -335,16 +341,18 @@ export async function getSpendingPace(
   };
 }
 
-/** Ranks expense categories by amount spent this month (from transactions). */
+/** Ranks expense categories by amount spent in a month (from transactions). */
 export async function getTopSpendingCategories(
   limit = 5,
+  month?: string,
 ): Promise<CategoryRanking> {
-  const month = currentMonth();
-  const { totalSpent, byCategory } = await aggregateSpendingByCategory(month);
+  const resolvedMonth = resolveMonth(month);
+  const { totalSpent, byCategory } =
+    await aggregateSpendingByCategory(resolvedMonth);
   const top = byCategory.slice(0, limit);
 
   return {
-    month,
+    month: resolvedMonth,
     totalSpent,
     categories: top.map(([name, spent], index) => ({
       rank: index + 1,
@@ -376,18 +384,23 @@ export async function getAccountsSummary(): Promise<AccountsSummary> {
   return { accounts: withBalances, totalBalance };
 }
 
-/** Returns recent transactions for the current month. */
+/** Returns recent transactions for a budget month. */
 export async function getRecentTransactions(
   limit = 15,
+  month?: string,
 ): Promise<RecentTransactions> {
-  const month = currentMonth();
-  const transactions = (await fetchMonthTransactions(month)).slice(0, limit);
-  return { month, transactions };
+  const resolvedMonth = resolveMonth(month);
+  const transactions = (await fetchMonthTransactions(resolvedMonth)).slice(
+    0,
+    limit,
+  );
+  return { month: resolvedMonth, transactions };
 }
 
-/** Returns a single account with its recent transactions. */
+/** Returns a single account with its recent transactions for a budget month. */
 export async function getAccountDetail(
   accountName: string,
+  month?: string,
 ): Promise<AccountDetail | { error: string }> {
   const { accounts } = await getAccountsSummary();
   const query = accountName.trim().toLowerCase();
@@ -405,8 +418,8 @@ export async function getAccountDetail(
   }
 
   const account = matches[0];
-  const month = currentMonth();
-  const { start, end } = monthDateRange(month);
+  const resolvedMonth = resolveMonth(month);
+  const { start, end } = monthDateRange(resolvedMonth);
   const { payeeMap, categoryMap } = await getLookupMaps();
   const txs = await api.getTransactions(account.id, start, end);
 
@@ -429,11 +442,12 @@ export async function getAccountDetail(
   return { account, transactions };
 }
 
-/** Returns transactions for a specific expense category. */
+/** Returns transactions for a specific expense category in a budget month. */
 export async function getCategoryTransactions(
   categoryName: string,
+  month?: string,
 ): Promise<CategoryTransactions | EnvelopeLookupResult> {
-  const budget = await getCurrentMonthBudget();
+  const budget = await getBudgetForMonth(month);
   const lookup = findEnvelope(budget.envelopes, categoryName);
   if (!lookup.found) {
     return lookup;
@@ -447,10 +461,13 @@ export async function getCategoryTransactions(
   return { envelope: lookup.envelope, transactions: transactions.slice(0, 20) };
 }
 
-/** Ranks payees by total spending this month. */
-export async function getTopPayees(limit = 5): Promise<PayeeLeaderboard> {
-  const month = currentMonth();
-  const txs = await fetchMonthTransactions(month);
+/** Ranks payees by total spending in a budget month. */
+export async function getTopPayees(
+  limit = 5,
+  month?: string,
+): Promise<PayeeLeaderboard> {
+  const resolvedMonth = resolveMonth(month);
+  const txs = await fetchMonthTransactions(resolvedMonth);
   const expenseTxs = txs.filter(tx => tx.amount < 0);
 
   const byPayee = new Map<string, { spent: number; count: number }>();
@@ -466,7 +483,7 @@ export async function getTopPayees(limit = 5): Promise<PayeeLeaderboard> {
     .slice(0, limit);
 
   return {
-    month,
+    month: resolvedMonth,
     payees: sorted.map(([payee, data], index) => ({
       rank: index + 1,
       payee,
@@ -479,12 +496,14 @@ export async function getTopPayees(limit = 5): Promise<PayeeLeaderboard> {
 /** Returns a spending breakdown by category (top segments + other). */
 export async function getSpendingBreakdown(
   limit = 5,
+  month?: string,
 ): Promise<SpendingBreakdown> {
-  const month = currentMonth();
-  const { totalSpent, byCategory } = await aggregateSpendingByCategory(month);
+  const resolvedMonth = resolveMonth(month);
+  const { totalSpent, byCategory } =
+    await aggregateSpendingByCategory(resolvedMonth);
 
   if (totalSpent === 0) {
-    return { month, totalSpent: 0, segments: [] };
+    return { month: resolvedMonth, totalSpent: 0, segments: [] };
   }
 
   const top = byCategory.slice(0, limit);
@@ -505,12 +524,14 @@ export async function getSpendingBreakdown(
     });
   }
 
-  return { month, totalSpent, segments };
+  return { month: resolvedMonth, totalSpent, segments };
 }
 
-/** Compares total income vs expenses for the month. */
-export async function getIncomeVsExpenses(): Promise<IncomeVsExpenses> {
-  const budget = await getCurrentMonthBudget();
+/** Compares total income vs expenses for a budget month. */
+export async function getIncomeVsExpenses(
+  month?: string,
+): Promise<IncomeVsExpenses> {
+  const budget = await getBudgetForMonth(month);
   const expenses = budget.summary.totalSpent;
 
   return {
@@ -522,8 +543,10 @@ export async function getIncomeVsExpenses(): Promise<IncomeVsExpenses> {
 }
 
 /** Shows how much of the budget has been spent vs remaining. */
-export async function getBudgetUtilization(): Promise<BudgetUtilization> {
-  const budget = await getCurrentMonthBudget();
+export async function getBudgetUtilization(
+  month?: string,
+): Promise<BudgetUtilization> {
+  const budget = await getBudgetForMonth(month);
   const { totalBudgeted, totalSpent } = budget.summary;
   const remaining = totalBudgeted - totalSpent;
 
@@ -544,8 +567,9 @@ export async function previewReallocation(
   fromCategory: string,
   toCategory: string,
   amountDollars: number,
+  month?: string,
 ): Promise<ReallocationPreview | { error: string; suggestions?: string[] }> {
-  const budget = await getCurrentMonthBudget();
+  const budget = await getBudgetForMonth(month);
   const fromResult = findEnvelope(budget.envelopes, fromCategory);
   const toResult = findEnvelope(budget.envelopes, toCategory);
 
@@ -583,8 +607,9 @@ export async function previewReallocation(
 /** Dry-run preview of covering an overspent envelope from to-budget. */
 export async function previewCoverOverspending(
   categoryName: string,
+  month?: string,
 ): Promise<CoverOverspendingPreview | EnvelopeLookupResult> {
-  const budget = await getCurrentMonthBudget();
+  const budget = await getBudgetForMonth(month);
   const lookup = findEnvelope(budget.envelopes, categoryName);
   if (!lookup.found) {
     return lookup;
@@ -608,7 +633,7 @@ export async function previewCoverOverspending(
 export async function suggestCategory(
   payeeName: string,
 ): Promise<CategorizationSuggestion> {
-  const month = currentMonth();
+  const month = resolveMonth();
   const txs = await fetchMonthTransactions(month);
   const query = payeeName.trim().toLowerCase();
 

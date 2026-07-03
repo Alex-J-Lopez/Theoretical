@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       instructions: advisorSystemPrompt(),
       messages: await convertToModelMessages(messages),
       tools: advisorTools,
-      stopWhen: isStepCount(5),
+      stopWhen: isStepCount(8),
     });
 
     return result.toUIMessageStreamResponse({

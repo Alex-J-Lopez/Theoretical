@@ -41,7 +41,7 @@ function getConfig() {
 }
 
 /** Ensures a single shared connection to Actual is initialized and synced. */
-function ensureConnected() {
+export function ensureConnected() {
   if (!ready) {
     ready = (async () => {
       const { dataDir, serverURL, password, syncId, encryptPassword } =

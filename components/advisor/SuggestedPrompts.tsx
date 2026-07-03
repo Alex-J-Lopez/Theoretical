@@ -7,8 +7,15 @@ type SuggestedPromptsProps = {
 
 const PROMPTS = [
   'How much is left for groceries?',
-  "What's my budget overview this month?",
+  "What's my budget health this month?",
   'Which envelopes am I overspending?',
+  'Show my spending breakdown',
+  'What are my account balances?',
+  'Show recent transactions',
+  'Compare groceries and dining',
+  'What if I moved $50 from groceries to dining?',
+  'Top payees this month',
+  'Suggest a category for Amazon',
 ];
 
 /** Starter prompt chips shown before the first message. */

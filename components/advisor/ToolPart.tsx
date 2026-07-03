@@ -1,8 +1,38 @@
 import type { ToolUIPart } from 'ai';
 
-import { BudgetSummaryCards } from '@/components/BudgetSummary';
-import { EnvelopeRow } from '@/components/EnvelopeRow';
 import type { BudgetData, EnvelopeLookupResult } from '@/lib/types';
+
+import {
+  AccountDetailCard,
+  AccountVault,
+  CategoryTransactionsCard,
+  PayeeLeaderboardCard,
+  TransactionFeed,
+} from './generative/AccountWidgets';
+import {
+  BudgetHealthBadge,
+  BudgetOverviewResult,
+  EnvelopeStatusResult,
+  ErrorCard,
+  OverspendingAlert,
+  ToBudgetGauge,
+} from './generative/BudgetWidgets';
+import { CategoryRankingCard } from './generative/CategoryRankingCard';
+import {
+  BudgetUtilizationBar,
+  IncomeVsExpensesBar,
+  SpendingBreakdownChart,
+} from './generative/ChartWidgets';
+import {
+  CompareEnvelopesCard,
+  EnvelopeProgressGrid,
+  SpendingPaceCard,
+} from './generative/ProgressWidgets';
+import {
+  CategorizationSuggestionCard,
+  CoverOverspendingPreviewCard,
+  ReallocationPreviewCard,
+} from './generative/PreviewWidgets';
 
 type AdvisorToolPart = ToolUIPart;
 
@@ -24,101 +54,217 @@ function ToolError({ message }: { message: string }) {
   );
 }
 
-/** Renders getBudgetOverview tool output with summary cards and envelope lists. */
-function BudgetOverviewResult({ data }: { data: BudgetData }) {
-  const overspent = data.envelopes.filter(envelope => envelope.balance < 0);
+type ErrorOutput = {
+  error: string;
+  suggestions?: string[];
+};
 
+/** Returns true if tool output is an error object. */
+function isErrorOutput(output: unknown): output is ErrorOutput {
   return (
-    <div className="flex flex-col gap-3">
-      <BudgetSummaryCards summary={data.summary} />
-      {overspent.length > 0 && (
-        <div className="overflow-hidden rounded-xl bg-card">
-          <h3 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-negative">
-            Overspent
-          </h3>
-          <div className="divide-y divide-border">
-            {overspent.map(envelope => (
-              <EnvelopeRow key={envelope.id} envelope={envelope} />
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="overflow-hidden rounded-xl bg-card">
-        <h3 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
-          Envelopes
-        </h3>
-        <div className="divide-y divide-border">
-          {data.envelopes.slice(0, 8).map(envelope => (
-            <EnvelopeRow key={envelope.id} envelope={envelope} />
-          ))}
-        </div>
-        {data.envelopes.length > 8 && (
-          <p className="px-4 py-2 text-xs text-muted">
-            +{data.envelopes.length - 8} more envelopes
-          </p>
-        )}
-      </div>
-    </div>
+    typeof output === 'object' &&
+    output !== null &&
+    'error' in output &&
+    typeof (output as ErrorOutput).error === 'string'
   );
 }
 
-/** Renders getEnvelopeStatus tool output as an envelope row or name suggestions. */
-function EnvelopeStatusResult({ result }: { result: EnvelopeLookupResult }) {
-  if (result.found) {
+const LOADING_LABELS: Record<string, string> = {
+  getBudgetOverview: 'Checking budget overview…',
+  getEnvelopeStatus: 'Looking up envelope…',
+  getOverspendingSummary: 'Checking overspending…',
+  getToBudgetStatus: 'Checking to-budget…',
+  getBudgetHealth: 'Assessing budget health…',
+  getEnvelopeProgress: 'Loading envelope progress…',
+  compareEnvelopes: 'Comparing envelopes…',
+  getSpendingPace: 'Calculating spending pace…',
+  getTopSpendingCategories: 'Ranking categories…',
+  getAccounts: 'Loading accounts…',
+  getRecentTransactions: 'Loading transactions…',
+  getAccountSummary: 'Loading account…',
+  getCategoryTransactions: 'Loading category transactions…',
+  getTopPayees: 'Ranking payees…',
+  getSpendingBreakdown: 'Building spending breakdown…',
+  getIncomeVsExpenses: 'Comparing income and expenses…',
+  getBudgetUtilization: 'Calculating budget utilization…',
+  previewReallocation: 'Previewing reallocation…',
+  previewCoverOverspending: 'Previewing cover…',
+  suggestCategory: 'Suggesting category…',
+};
+
+/** Renders tool output based on tool name. */
+function ToolOutput({
+  toolName,
+  output,
+}: {
+  toolName: string;
+  output: unknown;
+}) {
+  if (isErrorOutput(output)) {
     return (
-      <div className="overflow-hidden rounded-xl bg-card">
-        <EnvelopeRow envelope={result.envelope} />
-      </div>
+      <ErrorCard message={output.error} suggestions={output.suggestions} />
     );
   }
 
-  return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <p className="text-sm text-foreground">{result.error}</p>
-      {result.suggestions.length > 0 && (
-        <p className="mt-2 text-xs text-muted">
-          Did you mean: {result.suggestions.join(', ')}?
-        </p>
-      )}
-    </div>
-  );
+  switch (toolName) {
+    case 'getBudgetOverview':
+      return <BudgetOverviewResult data={output as BudgetData} />;
+    case 'getEnvelopeStatus':
+      return (
+        <EnvelopeStatusResult result={output as EnvelopeLookupResult} />
+      );
+    case 'getOverspendingSummary':
+      return (
+        <OverspendingAlert
+          data={output as import('@/lib/types').OverspendingSummary}
+        />
+      );
+    case 'getToBudgetStatus':
+      return (
+        <ToBudgetGauge data={output as import('@/lib/types').ToBudgetStatus} />
+      );
+    case 'getBudgetHealth':
+      return (
+        <BudgetHealthBadge
+          data={output as import('@/lib/types').BudgetHealth}
+        />
+      );
+    case 'getEnvelopeProgress':
+      return (
+        <EnvelopeProgressGrid
+          data={output as import('@/lib/types').EnvelopeProgress}
+        />
+      );
+    case 'compareEnvelopes':
+      return (
+        <CompareEnvelopesCard
+          data={output as import('@/lib/types').EnvelopeComparison}
+        />
+      );
+    case 'getSpendingPace': {
+      const result = output as
+        | import('@/lib/types').SpendingPace
+        | EnvelopeLookupResult;
+      if ('found' in result && !result.found) {
+        return <EnvelopeStatusResult result={result} />;
+      }
+      return (
+        <SpendingPaceCard
+          data={result as import('@/lib/types').SpendingPace}
+        />
+      );
+    }
+    case 'getTopSpendingCategories':
+      return (
+        <CategoryRankingCard
+          data={output as import('@/lib/types').CategoryRanking}
+        />
+      );
+    case 'getAccounts':
+      return (
+        <AccountVault data={output as import('@/lib/types').AccountsSummary} />
+      );
+    case 'getRecentTransactions':
+      return (
+        <TransactionFeed
+          transactions={
+            (output as import('@/lib/types').RecentTransactions).transactions
+          }
+        />
+      );
+    case 'getAccountSummary':
+      return (
+        <AccountDetailCard
+          data={output as import('@/lib/types').AccountDetail}
+        />
+      );
+    case 'getCategoryTransactions': {
+      const result = output as
+        | import('@/lib/types').CategoryTransactions
+        | EnvelopeLookupResult;
+      if ('found' in result && !result.found) {
+        return <EnvelopeStatusResult result={result} />;
+      }
+      return (
+        <CategoryTransactionsCard
+          data={result as import('@/lib/types').CategoryTransactions}
+        />
+      );
+    }
+    case 'getTopPayees':
+      return (
+        <PayeeLeaderboardCard
+          data={output as import('@/lib/types').PayeeLeaderboard}
+        />
+      );
+    case 'getSpendingBreakdown':
+      return (
+        <SpendingBreakdownChart
+          data={output as import('@/lib/types').SpendingBreakdown}
+        />
+      );
+    case 'getIncomeVsExpenses':
+      return (
+        <IncomeVsExpensesBar
+          data={output as import('@/lib/types').IncomeVsExpenses}
+        />
+      );
+    case 'getBudgetUtilization':
+      return (
+        <BudgetUtilizationBar
+          data={output as import('@/lib/types').BudgetUtilization}
+        />
+      );
+    case 'previewReallocation':
+      return (
+        <ReallocationPreviewCard
+          data={output as import('@/lib/types').ReallocationPreview}
+        />
+      );
+    case 'previewCoverOverspending': {
+      const result = output as
+        | import('@/lib/types').CoverOverspendingPreview
+        | EnvelopeLookupResult;
+      if ('found' in result && !result.found) {
+        return <EnvelopeStatusResult result={result} />;
+      }
+      return (
+        <CoverOverspendingPreviewCard
+          data={result as import('@/lib/types').CoverOverspendingPreview}
+        />
+      );
+    }
+    case 'suggestCategory':
+      return (
+        <CategorizationSuggestionCard
+          data={output as import('@/lib/types').CategorizationSuggestion}
+        />
+      );
+    default:
+      return null;
+  }
 }
 
 /**
  * Maps AI SDK tool UI parts to budget components (generative UI).
  */
 export function ToolPart({ part }: ToolPartProps) {
-  if (part.type === 'tool-getBudgetOverview') {
-    switch (part.state) {
-      case 'input-streaming':
-      case 'input-available':
-        return <ToolLoading label="Checking budget overview…" />;
-      case 'output-available':
-        return <BudgetOverviewResult data={part.output as BudgetData} />;
-      case 'output-error':
-        return <ToolError message={part.errorText} />;
-      default:
-        return null;
-    }
+  if (!part.type.startsWith('tool-')) {
+    return null;
   }
 
-  if (part.type === 'tool-getEnvelopeStatus') {
-    switch (part.state) {
-      case 'input-streaming':
-      case 'input-available':
-        return <ToolLoading label="Looking up envelope…" />;
-      case 'output-available':
-        return (
-          <EnvelopeStatusResult
-            result={part.output as EnvelopeLookupResult}
-          />
-        );
-      case 'output-error':
-        return <ToolError message={part.errorText} />;
-      default:
-        return null;
-    }
-  }
+  const toolName = part.type.replace(/^tool-/, '');
+  const loadingLabel = LOADING_LABELS[toolName] ?? 'Loading…';
 
-  return null;
+  switch (part.state) {
+    case 'input-streaming':
+    case 'input-available':
+      return <ToolLoading label={loadingLabel} />;
+    case 'output-available':
+      return <ToolOutput toolName={toolName} output={part.output} />;
+    case 'output-error':
+      return <ToolError message={part.errorText} />;
+    default:
+      return null;
+  }
 }

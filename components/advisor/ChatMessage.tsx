@@ -1,4 +1,6 @@
-import type { UIMessage } from 'ai';
+import type { ToolUIPart, UIMessage } from 'ai';
+
+import { isAdvisorToolPart } from '@/lib/advisor-tool-parts';
 
 import { ToolPart } from './ToolPart';
 
@@ -32,12 +34,12 @@ export function ChatMessage({ message }: ChatMessageProps) {
               );
             }
 
-            if (
-              part.type === 'tool-getBudgetOverview' ||
-              part.type === 'tool-getEnvelopeStatus'
-            ) {
+            if (isAdvisorToolPart(part.type)) {
               return (
-                <ToolPart key={`${message.id}-tool-${index}`} part={part} />
+                <ToolPart
+                  key={`${message.id}-tool-${index}`}
+                  part={part as ToolUIPart}
+                />
               );
             }
 

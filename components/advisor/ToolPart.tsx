@@ -33,15 +33,22 @@ import {
   MonthComparisonCard,
 } from './generative/InsightWidgets';
 import {
+  CategorizationApplyResultCard,
+  CategorizationReviewCard,
+  UncategorizedTransactionsCard,
+} from './generative/CategorizationWidgets';
+import {
   CategorizationSuggestionCard,
   CoverOverspendingPreviewCard,
   ReallocationPreviewCard,
 } from './generative/PreviewWidgets';
+import type { CategorizationReviewCallbacks } from './advisor-tool-callbacks';
 
 type AdvisorToolPart = ToolUIPart;
 
 type ToolPartProps = {
   part: AdvisorToolPart;
+  callbacks?: CategorizationReviewCallbacks;
 };
 
 /** Loading placeholder shown while a tool call is in progress. */
@@ -96,15 +103,20 @@ const LOADING_LABELS: Record<string, string> = {
   previewReallocation: 'Previewing reallocation…',
   previewCoverOverspending: 'Previewing cover…',
   suggestCategory: 'Suggesting category…',
+  getUncategorizedTransactions: 'Finding uncategorized transactions…',
+  proposeCategorizations: 'Proposing categorizations…',
+  applyCategorizations: 'Applying categorizations…',
 };
 
 /** Renders tool output based on tool name. */
 function ToolOutput({
   toolName,
   output,
+  callbacks,
 }: {
   toolName: string;
   output: unknown;
+  callbacks?: CategorizationReviewCallbacks;
 }) {
   if (isErrorOutput(output)) {
     return (
@@ -258,6 +270,25 @@ function ToolOutput({
           data={output as import('@/lib/types').CategorizationSuggestion}
         />
       );
+    case 'getUncategorizedTransactions':
+      return (
+        <UncategorizedTransactionsCard
+          data={output as import('@/lib/types').UncategorizedTransactions}
+        />
+      );
+    case 'proposeCategorizations':
+      return (
+        <CategorizationReviewCard
+          data={output as import('@/lib/types').CategorizationBatch}
+          callbacks={callbacks}
+        />
+      );
+    case 'applyCategorizations':
+      return (
+        <CategorizationApplyResultCard
+          data={output as import('@/lib/types').CategorizationApplyResult}
+        />
+      );
     default:
       return null;
   }
@@ -266,7 +297,7 @@ function ToolOutput({
 /**
  * Maps AI SDK tool UI parts to budget components (generative UI).
  */
-export function ToolPart({ part }: ToolPartProps) {
+export function ToolPart({ part, callbacks }: ToolPartProps) {
   if (!part.type.startsWith('tool-')) {
     return null;
   }
@@ -279,7 +310,13 @@ export function ToolPart({ part }: ToolPartProps) {
     case 'input-available':
       return <ToolLoading label={loadingLabel} />;
     case 'output-available':
-      return <ToolOutput toolName={toolName} output={part.output} />;
+      return (
+        <ToolOutput
+          toolName={toolName}
+          output={part.output}
+          callbacks={callbacks}
+        />
+      );
     case 'output-error':
       return <ToolError message={part.errorText} />;
     default:

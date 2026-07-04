@@ -23,10 +23,15 @@ import { ChatThinkingIndicator } from './ChatThinkingIndicator';
 import { GenerativeUIPanel } from './GenerativeUIPanel';
 import { SuggestedPrompts } from './SuggestedPrompts';
 
+/** Hidden user message that triggers the categorization onboarding flow. */
+export const CATEGORIZATION_ONBOARDING_MESSAGE =
+  'Please check for uncategorized transactions this month, propose categories, and help me review them.';
+
 /** Advisor chat page with streaming LLM responses and generative tool UI. */
 export function AdvisorPage() {
   const [input, setInput] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
+  const hasOnboarded = useRef(false);
   const isWide = useMediaQuery('(min-width: 768px)');
   const { messages, sendMessage, status, error } = useChat({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
@@ -41,9 +46,33 @@ export function AdvisorPage() {
   const showThinking = shouldShowThinkingIndicator(messages, isBusy, isWide);
   const thinkingLabel = status === 'submitted' ? 'Thinking…' : 'Working…';
 
+  const toolCallbacks = useMemo(
+    () => ({
+      onSendMessage: (text: string) => {
+        if (status === 'streaming' || status === 'submitted') {
+          return;
+        }
+        sendMessage({ text });
+      },
+    }),
+    [sendMessage, status],
+  );
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, status]);
+
+  /** On first visit, connect to Actual and start the categorization flow. */
+  useEffect(() => {
+    if (hasOnboarded.current) {
+      return;
+    }
+    hasOnboarded.current = true;
+
+    void fetch('/api/connect', { method: 'POST' }).finally(() => {
+      sendMessage({ text: CATEGORIZATION_ONBOARDING_MESSAGE });
+    });
+  }, [sendMessage]);
 
   /** Sends a message to the advisor API via AI SDK useChat. */
   function submitMessage(text: string) {
@@ -58,7 +87,9 @@ export function AdvisorPage() {
   return (
     <AppShell>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {showPanel && <GenerativeUIPanel parts={panelParts} />}
+        {showPanel && (
+          <GenerativeUIPanel parts={panelParts} toolCallbacks={toolCallbacks} />
+        )}
 
         <div
           className={`flex min-h-0 flex-1 flex-col md:min-w-0 ${
@@ -90,13 +121,28 @@ export function AdvisorPage() {
             )}
 
             <div className="flex flex-col gap-4">
-              {messages.map(message => (
-                <ChatMessage
-                  key={message.id}
-                  message={message}
-                  hideToolParts={isWide}
-                />
-              ))}
+              {messages.map(message => {
+                const isOnboardingUserMessage =
+                  message.role === 'user' &&
+                  message.parts.some(
+                    part =>
+                      part.type === 'text' &&
+                      part.text === CATEGORIZATION_ONBOARDING_MESSAGE,
+                  );
+
+                if (isOnboardingUserMessage) {
+                  return null;
+                }
+
+                return (
+                  <ChatMessage
+                    key={message.id}
+                    message={message}
+                    hideToolParts={isWide}
+                    toolCallbacks={toolCallbacks}
+                  />
+                );
+              })}
               {showThinking && (
                 <ChatThinkingIndicator label={thinkingLabel} />
               )}

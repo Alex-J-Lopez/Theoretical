@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { AppNav } from '@/components/AppNav';
+import { CategorizationNotificationBanner } from '@/components/CategorizationNotificationBanner';
 
 type AppShellProps = {
   children: ReactNode;
@@ -10,6 +11,7 @@ type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-background md:max-w-5xl">
+      <CategorizationNotificationBanner />
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       <AppNav />
     </div>

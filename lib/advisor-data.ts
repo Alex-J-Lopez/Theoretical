@@ -763,6 +763,17 @@ export async function suggestCategory(
   };
 }
 
+/** Returns uncategorized expense transaction IDs for a budget month. */
+export async function getUncategorizedTransactionIds(
+  month?: string,
+): Promise<string[]> {
+  const resolvedMonth = resolveMonth(month);
+  const all = await fetchMonthTransactionDetails(resolvedMonth);
+  return all
+    .filter(tx => !tx.categoryName && tx.amount < 0 && !tx.isTransfer)
+    .map(tx => tx.id);
+}
+
 /** Returns uncategorized expense transactions for a budget month. */
 export async function getUncategorizedTransactions(
   month?: string,

@@ -2,6 +2,7 @@
 
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -29,9 +30,11 @@ export const CATEGORIZATION_ONBOARDING_MESSAGE =
 
 /** Advisor chat page with streaming LLM responses and generative tool UI. */
 export function AdvisorPage() {
+  const searchParams = useSearchParams();
+  const shouldStartCategorization = searchParams.get('categorize') === '1';
   const [input, setInput] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
-  const hasOnboarded = useRef(false);
+  const hasStartedCategorization = useRef(false);
   const isWide = useMediaQuery('(min-width: 768px)');
   const { messages, sendMessage, status, error } = useChat({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
@@ -62,17 +65,19 @@ export function AdvisorPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, status]);
 
-  /** On first visit, connect to Actual and start the categorization flow. */
+  /** Starts categorization only when opened from the sync notification. */
   useEffect(() => {
-    if (hasOnboarded.current) {
+    if (!shouldStartCategorization || hasStartedCategorization.current) {
       return;
     }
-    hasOnboarded.current = true;
+    hasStartedCategorization.current = true;
 
-    void fetch('/api/connect', { method: 'POST' }).finally(() => {
-      sendMessage({ text: CATEGORIZATION_ONBOARDING_MESSAGE });
-    });
-  }, [sendMessage]);
+    void fetch('/api/categorization/notifications', { method: 'DELETE' }).finally(
+      () => {
+        sendMessage({ text: CATEGORIZATION_ONBOARDING_MESSAGE });
+      },
+    );
+  }, [sendMessage, shouldStartCategorization]);
 
   /** Sends a message to the advisor API via AI SDK useChat. */
   function submitMessage(text: string) {

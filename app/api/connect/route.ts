@@ -1,10 +1,13 @@
 import { connect } from '@/lib/actual';
+import { resetSyncState, syncActual } from '@/lib/sync';
 
-/** Forces a reconnect and sync to the Actual sync server. */
+/** Forces a reconnect, sync, and categorization check against Actual. */
 export async function POST() {
   try {
     await connect();
-    return Response.json({ ok: true });
+    await resetSyncState();
+    const notification = await syncActual({ force: true });
+    return Response.json({ ok: true, notification });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Failed to connect';

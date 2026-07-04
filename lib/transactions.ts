@@ -1,6 +1,7 @@
 import * as api from '@actual-app/api';
 
 import { ensureConnected } from './actual';
+import { syncActual } from './sync';
 import type { CategorizationApplyItem, CategorizationApplyResult } from './types';
 
 /**
@@ -29,7 +30,7 @@ export async function applyCategorizations(
   }
 
   if (applied > 0) {
-    await api.sync();
+    await syncActual({ force: true });
   }
 
   return { applied, failed };

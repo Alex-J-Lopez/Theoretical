@@ -163,6 +163,13 @@ export type CategorizationApplyResult = {
   failed: Array<{ transactionId: string; error: string }>;
 };
 
+export type CategorizationNotificationStatus = {
+  pending: boolean;
+  count: number;
+  month: string;
+  transactionIds: string[];
+};
+
 export type RecentTransactions = {
   month: string;
   transactions: TransactionItem[];

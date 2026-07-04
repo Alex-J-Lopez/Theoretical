@@ -1,13 +1,15 @@
 import * as api from '@actual-app/api';
 
 import { ensureConnected, getBudgetForMonth } from './actual';
-import { resolveMonth } from './month';
+import { resolveMonth, shiftMonth } from './month';
 import type {
   AccountDetail,
   AccountItem,
   AccountsSummary,
+  BudgetDigest,
   BudgetHealth,
   BudgetUtilization,
+  CategoryMonthChange,
   CategoryRanking,
   CategoryTransactions,
   CategorizationSuggestion,
@@ -17,6 +19,8 @@ import type {
   EnvelopeLookupResult,
   EnvelopeProgress,
   IncomeVsExpenses,
+  MonthComparison,
+  MonthComparisonMetric,
   OverspendingSummary,
   PayeeLeaderboard,
   RecentTransactions,
@@ -694,5 +698,109 @@ export async function suggestCategory(
     confidence,
     basedOnTransactions: count,
     message: `Based on ${count} similar transaction${count === 1 ? '' : 's'}.`,
+  };
+}
+
+/** Builds a comparison metric between two numeric values. */
+function comparisonMetric(valueA: number, valueB: number): MonthComparisonMetric {
+  return { valueA, valueB, delta: valueA - valueB };
+}
+
+/** Computes percent change from B to A, or null when B is zero. */
+function percentChange(valueA: number, valueB: number): number | null {
+  if (valueB === 0) {
+    return valueA > 0 ? null : 0;
+  }
+  return Math.round(((valueA - valueB) / valueB) * 100);
+}
+
+/**
+ * Compares budget metrics between two months.
+ * Defaults to `month` vs the prior month when `compareToMonth` is omitted.
+ */
+export async function compareMonths(
+  month?: string,
+  compareToMonth?: string,
+): Promise<MonthComparison> {
+  const monthA = resolveMonth(month);
+  const monthB = compareToMonth
+    ? resolveMonth(compareToMonth)
+    : shiftMonth(monthA, -1);
+
+  const [budgetA, budgetB] = await Promise.all([
+    getBudgetForMonth(monthA),
+    getBudgetForMonth(monthB),
+  ]);
+
+  const envelopesA = new Map(budgetA.envelopes.map(envelope => [envelope.name, envelope]));
+  const envelopesB = new Map(budgetB.envelopes.map(envelope => [envelope.name, envelope]));
+  const allNames = new Set([...envelopesA.keys(), ...envelopesB.keys()]);
+
+  const changes: CategoryMonthChange[] = [];
+  for (const name of allNames) {
+    const spentA = envelopesA.get(name)?.spent ?? 0;
+    const spentB = envelopesB.get(name)?.spent ?? 0;
+    if (spentA === 0 && spentB === 0) {
+      continue;
+    }
+
+    changes.push({
+      name,
+      spentA,
+      spentB,
+      delta: spentA - spentB,
+      percentChange: percentChange(spentA, spentB),
+    });
+  }
+
+  changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+  const incomeA = budgetA.summary.totalIncome;
+  const incomeB = budgetB.summary.totalIncome;
+  const spentA = budgetA.summary.totalSpent;
+  const spentB = budgetB.summary.totalSpent;
+
+  return {
+    monthA,
+    monthB,
+    totalSpent: comparisonMetric(spentA, spentB),
+    totalIncome: comparisonMetric(incomeA, incomeB),
+    totalBudgeted: comparisonMetric(
+      budgetA.summary.totalBudgeted,
+      budgetB.summary.totalBudgeted,
+    ),
+    net: comparisonMetric(incomeA - spentA, incomeB - spentB),
+    topChanges: changes.filter(change => change.delta !== 0).slice(0, 6),
+  };
+}
+
+/** Returns a composite month-at-a-glance digest for the advisor. */
+export async function getBudgetDigest(month?: string): Promise<BudgetDigest> {
+  const resolvedMonth = resolveMonth(month);
+
+  const [health, overspending, toBudget, topCategories, incomeVsExpenses] =
+    await Promise.all([
+      getBudgetHealth(resolvedMonth),
+      getOverspendingSummary(resolvedMonth),
+      getToBudgetStatus(resolvedMonth),
+      getTopSpendingCategories(3, resolvedMonth),
+      getIncomeVsExpenses(resolvedMonth),
+    ]);
+
+  return {
+    month: resolvedMonth,
+    health,
+    overspending: {
+      count: overspending.count,
+      totalOver: overspending.totalOver,
+      topEnvelopes: overspending.envelopes.slice(0, 3).map(envelope => ({
+        id: envelope.id,
+        name: envelope.name,
+        balance: envelope.balance,
+      })),
+    },
+    toBudget,
+    topCategories: topCategories.categories,
+    incomeVsExpenses,
   };
 }

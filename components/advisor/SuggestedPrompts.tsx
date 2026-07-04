@@ -6,6 +6,8 @@ type SuggestedPromptsProps = {
 };
 
 const PROMPTS = [
+  'How am I doing this month?',
+  'How does this month compare to last month?',
   'How much is left for groceries?',
   "What's my budget health this month?",
   'Which envelopes am I overspending?',

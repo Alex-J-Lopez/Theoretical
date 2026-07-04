@@ -196,3 +196,40 @@ export type CategorizationSuggestion = {
   basedOnTransactions: number;
   message: string;
 };
+
+export type MonthComparisonMetric = {
+  valueA: number;
+  valueB: number;
+  delta: number;
+};
+
+export type CategoryMonthChange = {
+  name: string;
+  spentA: number;
+  spentB: number;
+  delta: number;
+  percentChange: number | null;
+};
+
+export type MonthComparison = {
+  monthA: string;
+  monthB: string;
+  totalSpent: MonthComparisonMetric;
+  totalIncome: MonthComparisonMetric;
+  totalBudgeted: MonthComparisonMetric;
+  net: MonthComparisonMetric;
+  topChanges: CategoryMonthChange[];
+};
+
+export type BudgetDigest = {
+  month: string;
+  health: BudgetHealth;
+  overspending: {
+    count: number;
+    totalOver: number;
+    topEnvelopes: Pick<Envelope, 'id' | 'name' | 'balance'>[];
+  };
+  toBudget: ToBudgetStatus;
+  topCategories: CategoryRankingItem[];
+  incomeVsExpenses: IncomeVsExpenses;
+};

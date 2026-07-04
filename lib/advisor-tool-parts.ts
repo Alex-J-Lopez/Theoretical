@@ -17,16 +17,16 @@ export const advisorToolNames = [
   'getSpendingBreakdown',
   'getIncomeVsExpenses',
   'getBudgetUtilization',
+  'compareMonths',
+  'getBudgetDigest',
   'previewReallocation',
   'previewCoverOverspending',
   'suggestCategory',
 ] as const;
 
+export type AdvisorToolName = (typeof advisorToolNames)[number];
+
 /** Returns true if a message part type is an advisor tool UI part. */
 export function isAdvisorToolPart(type: string): boolean {
-  if (!type.startsWith('tool-')) {
-    return false;
-  }
-  const name = type.replace(/^tool-/, '');
-  return (advisorToolNames as readonly string[]).includes(name);
+  return type.startsWith('tool-');
 }

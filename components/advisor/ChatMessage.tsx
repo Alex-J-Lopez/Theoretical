@@ -2,6 +2,7 @@ import type { ToolUIPart, UIMessage } from 'ai';
 
 import { isAdvisorToolPart } from '@/lib/advisor-tool-parts';
 
+import { MarkdownContent } from './MarkdownContent';
 import { ToolPart } from './ToolPart';
 
 type ChatMessageProps = {
@@ -24,13 +25,21 @@ export function ChatMessage({ message }: ChatMessageProps) {
         <div className="flex flex-col gap-3">
           {message.parts.map((part, index) => {
             if (part.type === 'text') {
+              if (isUser) {
+                return (
+                  <p
+                    key={`${message.id}-text-${index}`}
+                    className="whitespace-pre-wrap text-sm leading-relaxed"
+                  >
+                    {part.text}
+                  </p>
+                );
+              }
+
               return (
-                <p
-                  key={`${message.id}-text-${index}`}
-                  className="whitespace-pre-wrap text-sm leading-relaxed"
-                >
-                  {part.text}
-                </p>
+                <div key={`${message.id}-text-${index}`}>
+                  <MarkdownContent content={part.text} />
+                </div>
               );
             }
 

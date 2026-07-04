@@ -3,9 +3,11 @@ import { z } from 'zod';
 
 import {
   compareEnvelopes,
+  compareMonths,
   findEnvelope,
   getAccountDetail,
   getAccountsSummary,
+  getBudgetDigest,
   getBudgetHealth,
   getBudgetUtilization,
   getCategoryTransactions,
@@ -32,6 +34,16 @@ const monthField = {
     .optional()
     .describe(
       'Budget month as YYYY-MM (e.g. 2025-03 for March 2025). Omit for the current month.',
+    ),
+};
+
+const compareToMonthField = {
+  compareToMonth: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional()
+    .describe(
+      'Second month as YYYY-MM to compare against. Defaults to the month before `month`.',
     ),
 };
 
@@ -207,6 +219,21 @@ export const advisorTools = {
       'Show how much of the total budget has been spent vs remaining for a budget month.',
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getBudgetUtilization(month),
+  }),
+
+  compareMonths: tool({
+    description:
+      'Compare spending, income, and category changes between two budget months. Defaults to the selected month vs the prior month.',
+    inputSchema: z.object({ ...monthField, ...compareToMonthField }),
+    execute: async ({ month, compareToMonth }) =>
+      compareMonths(month, compareToMonth),
+  }),
+
+  getBudgetDigest: tool({
+    description:
+      'Get a month-at-a-glance digest with health, overspending, to-budget, top categories, and income vs expenses. Best for "how am I doing?" questions.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getBudgetDigest(month),
   }),
 
   previewReallocation: tool({

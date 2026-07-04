@@ -29,6 +29,10 @@ import {
   SpendingPaceCard,
 } from './generative/ProgressWidgets';
 import {
+  BudgetDigestCard,
+  MonthComparisonCard,
+} from './generative/InsightWidgets';
+import {
   CategorizationSuggestionCard,
   CoverOverspendingPreviewCard,
   ReallocationPreviewCard,
@@ -87,6 +91,8 @@ const LOADING_LABELS: Record<string, string> = {
   getSpendingBreakdown: 'Building spending breakdown…',
   getIncomeVsExpenses: 'Comparing income and expenses…',
   getBudgetUtilization: 'Calculating budget utilization…',
+  compareMonths: 'Comparing months…',
+  getBudgetDigest: 'Building month digest…',
   previewReallocation: 'Previewing reallocation…',
   previewCoverOverspending: 'Previewing cover…',
   suggestCategory: 'Suggesting category…',
@@ -213,6 +219,18 @@ function ToolOutput({
       return (
         <BudgetUtilizationBar
           data={output as import('@/lib/types').BudgetUtilization}
+        />
+      );
+    case 'compareMonths':
+      return (
+        <MonthComparisonCard
+          data={output as import('@/lib/types').MonthComparison}
+        />
+      );
+    case 'getBudgetDigest':
+      return (
+        <BudgetDigestCard
+          data={output as import('@/lib/types').BudgetDigest}
         />
       );
     case 'previewReallocation':

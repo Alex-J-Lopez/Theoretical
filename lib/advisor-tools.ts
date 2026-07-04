@@ -1,89 +1,274 @@
 import { tool } from 'ai';
 import { z } from 'zod';
 
-import { getCurrentMonthBudget } from './actual';
-import type { BudgetData, Envelope, EnvelopeLookupResult } from './types';
+import {
+  compareEnvelopes,
+  compareMonths,
+  findEnvelope,
+  getAccountDetail,
+  getAccountsSummary,
+  getBudgetDigest,
+  getBudgetHealth,
+  getBudgetUtilization,
+  getCategoryTransactions,
+  getEnvelopeProgress,
+  getIncomeVsExpenses,
+  getOverspendingSummary,
+  getRecentTransactions,
+  getSpendingBreakdown,
+  getSpendingPace,
+  getToBudgetStatus,
+  getTopPayees,
+  getTopSpendingCategories,
+  previewCoverOverspending,
+  previewReallocation,
+  suggestCategory,
+} from './advisor-data';
+import { getBudgetForMonth } from './actual';
+import type { BudgetData, EnvelopeLookupResult } from './types';
 
-/**
- * Finds an envelope by name using exact, partial, and fuzzy token matching.
- */
-function findEnvelope(
-  envelopes: Envelope[],
-  categoryName: string,
-): EnvelopeLookupResult {
-  const query = categoryName.trim().toLowerCase();
-  if (!query) {
-    return {
-      found: false,
-      error: 'Category name is required.',
-      suggestions: [],
-    };
-  }
+const monthField = {
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional()
+    .describe(
+      'Budget month as YYYY-MM (e.g. 2025-03 for March 2025). Omit for the current month.',
+    ),
+};
 
-  const exact = envelopes.find(
-    envelope => envelope.name.toLowerCase() === query,
-  );
-  if (exact) {
-    return { found: true, envelope: exact };
-  }
-
-  const partialMatches = envelopes.filter(envelope =>
-    envelope.name.toLowerCase().includes(query),
-  );
-  if (partialMatches.length === 1) {
-    return { found: true, envelope: partialMatches[0] };
-  }
-  if (partialMatches.length > 1) {
-    return {
-      found: false,
-      error: `Multiple categories match "${categoryName}".`,
-      suggestions: partialMatches.slice(0, 3).map(envelope => envelope.name),
-    };
-  }
-
-  const suggestions = envelopes
-    .map(envelope => {
-      const name = envelope.name.toLowerCase();
-      let score = 0;
-      for (const token of query.split(/\s+/)) {
-        if (name.includes(token)) {
-          score += 1;
-        }
-      }
-      return { name: envelope.name, score };
-    })
-    .filter(item => item.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map(item => item.name);
-
-  return {
-    found: false,
-    error: `No category found matching "${categoryName}".`,
-    suggestions,
-  };
-}
+const compareToMonthField = {
+  compareToMonth: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional()
+    .describe(
+      'Second month as YYYY-MM to compare against. Defaults to the month before `month`.',
+    ),
+};
 
 /** Read-only tools exposed to the advisor LLM via AI SDK streamText. */
 export const advisorTools = {
   getBudgetOverview: tool({
     description:
-      'Get the current month budget summary and all expense envelopes with budgeted, spent, and balance amounts.',
-    inputSchema: z.object({}),
-    execute: async (): Promise<BudgetData> => getCurrentMonthBudget(),
+      'Get a budget month summary and all expense envelopes with budgeted, spent, and balance amounts.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }): Promise<BudgetData> => getBudgetForMonth(month),
   }),
 
   getEnvelopeStatus: tool({
     description:
-      'Look up a single expense envelope by category name for the current month.',
+      'Look up a single expense envelope by category name for a budget month.',
     inputSchema: z.object({
       categoryName: z
         .string()
         .describe('The envelope or category name, e.g. Groceries'),
+      ...monthField,
     }),
-    execute: async ({ categoryName }): Promise<EnvelopeLookupResult> => {
-      const budget = await getCurrentMonthBudget();
+    execute: async ({ categoryName, month }): Promise<EnvelopeLookupResult> => {
+      const budget = await getBudgetForMonth(month);
       return findEnvelope(budget.envelopes, categoryName);
     },
+  }),
+
+  getOverspendingSummary: tool({
+    description:
+      'Get all overspent envelopes and total amount over budget for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getOverspendingSummary(month),
+  }),
+
+  getToBudgetStatus: tool({
+    description:
+      'Get how much money is left to budget (zero-based budgeting to-budget amount) for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getToBudgetStatus(month),
+  }),
+
+  getBudgetHealth: tool({
+    description:
+      'Get an overall budget health assessment with status (healthy, warning, critical) and verdict for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getBudgetHealth(month),
+  }),
+
+  getEnvelopeProgress: tool({
+    description:
+      'Get spending progress (percent of budget used) for all expense envelopes in a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getEnvelopeProgress(month),
+  }),
+
+  compareEnvelopes: tool({
+    description: 'Compare two expense envelopes side by side for a budget month.',
+    inputSchema: z.object({
+      categoryA: z.string().describe('First category name'),
+      categoryB: z.string().describe('Second category name'),
+      ...monthField,
+    }),
+    execute: async ({ categoryA, categoryB, month }) =>
+      compareEnvelopes(categoryA, categoryB, month),
+  }),
+
+  getSpendingPace: tool({
+    description:
+      'Check if spending pace for a category is on track relative to the day of the month.',
+    inputSchema: z.object({
+      categoryName: z.string().describe('Category or envelope name'),
+      ...monthField,
+    }),
+    execute: async ({ categoryName, month }) =>
+      getSpendingPace(categoryName, month),
+  }),
+
+  getTopSpendingCategories: tool({
+    description:
+      'Get top spending categories ranked by amount spent in a budget month.',
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .min(1)
+        .max(10)
+        .optional()
+        .describe('Number of categories to return (default 5)'),
+      ...monthField,
+    }),
+    execute: async ({ limit, month }) =>
+      getTopSpendingCategories(limit ?? 5, month),
+  }),
+
+  getAccounts: tool({
+    description: 'Get all accounts with current balances.',
+    inputSchema: z.object({}),
+    execute: async () => getAccountsSummary(),
+  }),
+
+  getRecentTransactions: tool({
+    description: 'Get recent transactions for a budget month.',
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .min(1)
+        .max(30)
+        .optional()
+        .describe('Max transactions to return (default 15)'),
+      ...monthField,
+    }),
+    execute: async ({ limit, month }) => getRecentTransactions(limit ?? 15, month),
+  }),
+
+  getAccountSummary: tool({
+    description:
+      'Get a single account with its balance and recent transactions for a budget month.',
+    inputSchema: z.object({
+      accountName: z.string().describe('Account name or partial match'),
+      ...monthField,
+    }),
+    execute: async ({ accountName, month }) => getAccountDetail(accountName, month),
+  }),
+
+  getCategoryTransactions: tool({
+    description:
+      'Get transactions for a specific expense category in a budget month.',
+    inputSchema: z.object({
+      categoryName: z.string().describe('Category or envelope name'),
+      ...monthField,
+    }),
+    execute: async ({ categoryName, month }) =>
+      getCategoryTransactions(categoryName, month),
+  }),
+
+  getTopPayees: tool({
+    description: 'Get top payees ranked by spending in a budget month.',
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .min(1)
+        .max(10)
+        .optional()
+        .describe('Number of payees to return (default 5)'),
+      ...monthField,
+    }),
+    execute: async ({ limit, month }) => getTopPayees(limit ?? 5, month),
+  }),
+
+  getSpendingBreakdown: tool({
+    description:
+      'Get a visual spending breakdown by category (top categories plus other) for a budget month.',
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .min(1)
+        .max(8)
+        .optional()
+        .describe('Number of top categories (default 5)'),
+      ...monthField,
+    }),
+    execute: async ({ limit, month }) => getSpendingBreakdown(limit ?? 5, month),
+  }),
+
+  getIncomeVsExpenses: tool({
+    description:
+      'Compare total income vs total expenses for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getIncomeVsExpenses(month),
+  }),
+
+  getBudgetUtilization: tool({
+    description:
+      'Show how much of the total budget has been spent vs remaining for a budget month.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getBudgetUtilization(month),
+  }),
+
+  compareMonths: tool({
+    description:
+      'Compare spending, income, and category changes between two budget months. Defaults to the selected month vs the prior month.',
+    inputSchema: z.object({ ...monthField, ...compareToMonthField }),
+    execute: async ({ month, compareToMonth }) =>
+      compareMonths(month, compareToMonth),
+  }),
+
+  getBudgetDigest: tool({
+    description:
+      'Get a month-at-a-glance digest with health, overspending, to-budget, top categories, and income vs expenses. Best for "how am I doing?" questions.',
+    inputSchema: z.object({ ...monthField }),
+    execute: async ({ month }) => getBudgetDigest(month),
+  }),
+
+  previewReallocation: tool({
+    description:
+      'Preview moving budget dollars from one envelope to another (read-only, does not apply changes).',
+    inputSchema: z.object({
+      fromCategory: z.string().describe('Source envelope name'),
+      toCategory: z.string().describe('Destination envelope name'),
+      amountDollars: z
+        .number()
+        .positive()
+        .describe('Dollar amount to move (e.g. 50 for $50)'),
+      ...monthField,
+    }),
+    execute: async ({ fromCategory, toCategory, amountDollars, month }) =>
+      previewReallocation(fromCategory, toCategory, amountDollars, month),
+  }),
+
+  previewCoverOverspending: tool({
+    description:
+      'Preview covering an overspent envelope from to-budget (read-only, does not apply changes).',
+    inputSchema: z.object({
+      categoryName: z.string().describe('Overspent category name'),
+      ...monthField,
+    }),
+    execute: async ({ categoryName, month }) =>
+      previewCoverOverspending(categoryName, month),
+  }),
+
+  suggestCategory: tool({
+    description:
+      'Suggest a category for a payee based on past transaction history.',
+    inputSchema: z.object({
+      payeeName: z.string().describe('Payee or merchant name'),
+    }),
+    execute: async ({ payeeName }) => suggestCategory(payeeName),
   }),
 };

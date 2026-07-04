@@ -1,14 +1,27 @@
-import type { UIMessage } from 'ai';
+import type { ToolUIPart, UIMessage } from 'ai';
 
+import { isAdvisorToolPart } from '@/lib/advisor-tool-parts';
+import { hasVisibleChatContent } from '@/lib/advisor-message-parts';
+
+import { MarkdownContent } from './MarkdownContent';
 import { ToolPart } from './ToolPart';
 
 type ChatMessageProps = {
   message: UIMessage;
+  hideToolParts?: boolean;
 };
 
 /** Renders a single chat message bubble with text and tool parts. */
-export function ChatMessage({ message }: ChatMessageProps) {
+export function ChatMessage({
+  message,
+  hideToolParts = false,
+}: ChatMessageProps) {
   const isUser = message.role === 'user';
+  const hasVisibleContent = hasVisibleChatContent(message, hideToolParts);
+
+  if (!hasVisibleContent) {
+    return null;
+  }
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -22,22 +35,38 @@ export function ChatMessage({ message }: ChatMessageProps) {
         <div className="flex flex-col gap-3">
           {message.parts.map((part, index) => {
             if (part.type === 'text') {
+              if (!part.text.trim()) {
+                return null;
+              }
+
+              if (isUser) {
+                return (
+                  <p
+                    key={`${message.id}-text-${index}`}
+                    className="whitespace-pre-wrap text-sm leading-relaxed"
+                  >
+                    {part.text}
+                  </p>
+                );
+              }
+
               return (
-                <p
-                  key={`${message.id}-text-${index}`}
-                  className="whitespace-pre-wrap text-sm leading-relaxed"
-                >
-                  {part.text}
-                </p>
+                <div key={`${message.id}-text-${index}`}>
+                  <MarkdownContent content={part.text} />
+                </div>
               );
             }
 
-            if (
-              part.type === 'tool-getBudgetOverview' ||
-              part.type === 'tool-getEnvelopeStatus'
-            ) {
+            if (isAdvisorToolPart(part.type)) {
+              if (hideToolParts) {
+                return null;
+              }
+
               return (
-                <ToolPart key={`${message.id}-tool-${index}`} part={part} />
+                <ToolPart
+                  key={`${message.id}-tool-${index}`}
+                  part={part as ToolUIPart}
+                />
               );
             }
 

@@ -1,0 +1,806 @@
+import * as api from '@actual-app/api';
+
+import { ensureConnected, getBudgetForMonth } from './actual';
+import { resolveMonth, shiftMonth } from './month';
+import type {
+  AccountDetail,
+  AccountItem,
+  AccountsSummary,
+  BudgetDigest,
+  BudgetHealth,
+  BudgetUtilization,
+  CategoryMonthChange,
+  CategoryRanking,
+  CategoryTransactions,
+  CategorizationSuggestion,
+  CoverOverspendingPreview,
+  Envelope,
+  EnvelopeComparison,
+  EnvelopeLookupResult,
+  EnvelopeProgress,
+  IncomeVsExpenses,
+  MonthComparison,
+  MonthComparisonMetric,
+  OverspendingSummary,
+  PayeeLeaderboard,
+  RecentTransactions,
+  ReallocationPreview,
+  SpendingBreakdown,
+  SpendingPace,
+  ToBudgetStatus,
+  TransactionItem,
+} from './types';
+
+type PayeeEntity = { id: string; name: string };
+type CategoryEntity = {
+  id: string;
+  name: string;
+  is_income?: boolean;
+  group_id?: string;
+};
+
+/**
+ * Finds an envelope by name using exact, partial, and fuzzy token matching.
+ */
+export function findEnvelope(
+  envelopes: Envelope[],
+  categoryName: string,
+): EnvelopeLookupResult {
+  const query = categoryName.trim().toLowerCase();
+  if (!query) {
+    return {
+      found: false,
+      error: 'Category name is required.',
+      suggestions: [],
+    };
+  }
+
+  const exact = envelopes.find(
+    envelope => envelope.name.toLowerCase() === query,
+  );
+  if (exact) {
+    return { found: true, envelope: exact };
+  }
+
+  const partialMatches = envelopes.filter(envelope =>
+    envelope.name.toLowerCase().includes(query),
+  );
+  if (partialMatches.length === 1) {
+    return { found: true, envelope: partialMatches[0] };
+  }
+  if (partialMatches.length > 1) {
+    return {
+      found: false,
+      error: `Multiple categories match "${categoryName}".`,
+      suggestions: partialMatches.slice(0, 3).map(envelope => envelope.name),
+    };
+  }
+
+  const suggestions = envelopes
+    .map(envelope => {
+      const name = envelope.name.toLowerCase();
+      let score = 0;
+      for (const token of query.split(/\s+/)) {
+        if (name.includes(token)) {
+          score += 1;
+        }
+      }
+      return { name: envelope.name, score };
+    })
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(item => item.name);
+
+  return {
+    found: false,
+    error: `No category found matching "${categoryName}".`,
+    suggestions,
+  };
+}
+
+/** Returns inclusive start/end dates for a YYYY-MM month string. */
+function monthDateRange(month: string) {
+  const [year, m] = month.split('-').map(Number);
+  const lastDay = new Date(year, m, 0).getDate();
+  return {
+    start: `${month}-01`,
+    end: `${month}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+/** Returns calendar metadata for spending pace calculations. */
+function monthCalendar(month: string) {
+  const [year, m] = month.split('-').map(Number);
+  const daysInMonth = new Date(year, m, 0).getDate();
+  const now = new Date();
+  const isCurrentMonth =
+    now.getFullYear() === year && now.getMonth() + 1 === m;
+  const dayOfMonth = isCurrentMonth ? now.getDate() : daysInMonth;
+  return { daysInMonth, dayOfMonth };
+}
+
+/** Resolves payee and category id maps for transaction labeling. */
+async function getLookupMaps() {
+  const [payees, categories] = await Promise.all([
+    api.getPayees(),
+    api.getCategories(),
+  ]);
+
+  const payeeMap = new Map(
+    (payees as PayeeEntity[]).map(p => [p.id, p.name]),
+  );
+  const categoryMap = new Map(
+    (categories as CategoryEntity[])
+      .filter(c => 'name' in c && c.name)
+      .map(c => [c.id, c.name]),
+  );
+
+  return { payeeMap, categoryMap };
+}
+
+/** Fetches and normalizes transactions for a month across all open accounts. */
+async function fetchMonthTransactions(
+  month: string,
+): Promise<TransactionItem[]> {
+  await ensureConnected();
+  const { start, end } = monthDateRange(month);
+  const accounts = await api.getAccounts();
+  const { payeeMap, categoryMap } = await getLookupMaps();
+  const accountMap = new Map(accounts.map(a => [a.id, a.name]));
+
+  const items: TransactionItem[] = [];
+
+  for (const account of accounts) {
+    if (account.closed) {
+      continue;
+    }
+
+    const txs = await api.getTransactions(account.id, start, end);
+    for (const tx of txs) {
+      if (tx.is_parent || tx.tombstone || tx.starting_balance_flag) {
+        continue;
+      }
+
+      const payee =
+        (tx.payee && payeeMap.get(tx.payee)) ||
+        tx.imported_payee ||
+        'Unknown payee';
+
+      items.push({
+        id: tx.id,
+        date: tx.date,
+        payee,
+        amount: tx.amount,
+        categoryName: tx.category ? categoryMap.get(tx.category) ?? null : null,
+        accountName: accountMap.get(tx.account) ?? 'Unknown account',
+      });
+    }
+  }
+
+  return items.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Aggregates expense transaction amounts by category for a month. */
+async function aggregateSpendingByCategory(month: string) {
+  await ensureConnected();
+  const categories = await api.getCategories();
+  const incomeNames = new Set(
+    (categories as CategoryEntity[])
+      .filter(c => 'group_id' in c && c.is_income && c.name)
+      .map(c => c.name),
+  );
+
+  const txs = await fetchMonthTransactions(month);
+  const expenseTxs = txs.filter(tx => tx.amount < 0);
+
+  const byCategory = new Map<string, number>();
+  for (const tx of expenseTxs) {
+    const name = tx.categoryName ?? 'Uncategorized';
+    if (incomeNames.has(name)) {
+      continue;
+    }
+    byCategory.set(name, (byCategory.get(name) ?? 0) + Math.abs(tx.amount));
+  }
+
+  const totalSpent = [...byCategory.values()].reduce((sum, n) => sum + n, 0);
+  const sorted = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
+
+  return { totalSpent, byCategory: sorted };
+}
+
+/** Summarizes overspent envelopes for a budget month. */
+export async function getOverspendingSummary(
+  month?: string,
+): Promise<OverspendingSummary> {
+  const budget = await getBudgetForMonth(month);
+  const overspent = budget.envelopes.filter(envelope => envelope.balance < 0);
+  const totalOver = overspent.reduce(
+    (sum, envelope) => sum + Math.abs(envelope.balance),
+    0,
+  );
+
+  return {
+    month: budget.month,
+    count: overspent.length,
+    totalOver,
+    envelopes: overspent.sort((a, b) => a.balance - b.balance),
+  };
+}
+
+/** Returns how much is left to budget (zero-based budgeting status). */
+export async function getToBudgetStatus(month?: string): Promise<ToBudgetStatus> {
+  const budget = await getBudgetForMonth(month);
+  return {
+    month: budget.month,
+    toBudget: budget.summary.toBudget,
+    isZeroBased: budget.summary.toBudget === 0,
+  };
+}
+
+/** Computes a simple budget health score from overspending and to-budget. */
+export async function getBudgetHealth(month?: string): Promise<BudgetHealth> {
+  const budget = await getBudgetForMonth(month);
+  const overspent = budget.envelopes.filter(envelope => envelope.balance < 0);
+  const percentEnvelopesOver =
+    budget.envelopes.length > 0
+      ? (overspent.length / budget.envelopes.length) * 100
+      : 0;
+
+  let status: BudgetHealth['status'] = 'healthy';
+  let verdict = 'Your budget looks healthy this month.';
+
+  if (overspent.length >= 3 || percentEnvelopesOver >= 25) {
+    status = 'critical';
+    verdict = 'Several envelopes are overspent — review spending soon.';
+  } else if (overspent.length > 0 || budget.summary.toBudget < 0) {
+    status = 'warning';
+    verdict = 'A few areas need attention this month.';
+  }
+
+  return {
+    month: budget.month,
+    status,
+    verdict,
+    overspentCount: overspent.length,
+    percentEnvelopesOver: Math.round(percentEnvelopesOver),
+    toBudget: budget.summary.toBudget,
+  };
+}
+
+/** Returns progress percentages for all expense envelopes. */
+export async function getEnvelopeProgress(
+  month?: string,
+): Promise<EnvelopeProgress> {
+  const budget = await getBudgetForMonth(month);
+
+  return {
+    month: budget.month,
+    envelopes: budget.envelopes.map(envelope => ({
+      id: envelope.id,
+      name: envelope.name,
+      budgeted: envelope.budgeted,
+      spent: envelope.spent,
+      percentUsed:
+        envelope.budgeted > 0
+          ? Math.min(100, Math.round((envelope.spent / envelope.budgeted) * 100))
+          : envelope.spent > 0
+            ? 100
+            : 0,
+    })),
+  };
+}
+
+/** Compares two envelopes side by side for a budget month. */
+export async function compareEnvelopes(
+  categoryA: string,
+  categoryB: string,
+  month?: string,
+): Promise<EnvelopeComparison | { error: string; suggestions: string[] }> {
+  const budget = await getBudgetForMonth(month);
+  const resultA = findEnvelope(budget.envelopes, categoryA);
+  const resultB = findEnvelope(budget.envelopes, categoryB);
+
+  if (!resultA.found) {
+    return { error: resultA.error, suggestions: resultA.suggestions };
+  }
+  if (!resultB.found) {
+    return { error: resultB.error, suggestions: resultB.suggestions };
+  }
+
+  return {
+    month: budget.month,
+    envelopeA: resultA.envelope,
+    envelopeB: resultB.envelope,
+  };
+}
+
+/** Calculates whether spending pace is on track for a category. */
+export async function getSpendingPace(
+  categoryName: string,
+  month?: string,
+): Promise<SpendingPace | EnvelopeLookupResult> {
+  const budget = await getBudgetForMonth(month);
+  const lookup = findEnvelope(budget.envelopes, categoryName);
+  if (!lookup.found) {
+    return lookup;
+  }
+
+  const { daysInMonth, dayOfMonth } = monthCalendar(budget.month);
+  const percentThroughMonth = Math.round((dayOfMonth / daysInMonth) * 100);
+  const percentOfBudgetUsed =
+    lookup.envelope.budgeted > 0
+      ? Math.round((lookup.envelope.spent / lookup.envelope.budgeted) * 100)
+      : 0;
+  const onTrack = percentOfBudgetUsed <= percentThroughMonth + 10;
+
+  return {
+    month: budget.month,
+    envelope: lookup.envelope,
+    dayOfMonth,
+    daysInMonth,
+    percentThroughMonth,
+    percentOfBudgetUsed,
+    onTrack,
+  };
+}
+
+/** Ranks expense categories by amount spent in a month (from transactions). */
+export async function getTopSpendingCategories(
+  limit = 5,
+  month?: string,
+): Promise<CategoryRanking> {
+  const resolvedMonth = resolveMonth(month);
+  const { totalSpent, byCategory } =
+    await aggregateSpendingByCategory(resolvedMonth);
+  const top = byCategory.slice(0, limit);
+
+  return {
+    month: resolvedMonth,
+    totalSpent,
+    categories: top.map(([name, spent], index) => ({
+      rank: index + 1,
+      name,
+      spent,
+      percentOfTotal:
+        totalSpent > 0 ? Math.round((spent / totalSpent) * 100) : 0,
+    })),
+  };
+}
+
+/** Returns all accounts with current balances. */
+export async function getAccountsSummary(): Promise<AccountsSummary> {
+  await ensureConnected();
+  const accounts = await api.getAccounts();
+  const open = accounts.filter(a => !a.closed);
+
+  const withBalances: AccountItem[] = await Promise.all(
+    open.map(async account => ({
+      id: account.id,
+      name: account.name,
+      balance: await api.getAccountBalance(account.id),
+      offbudget: account.offbudget,
+    })),
+  );
+
+  const totalBalance = withBalances.reduce((sum, a) => sum + a.balance, 0);
+
+  return { accounts: withBalances, totalBalance };
+}
+
+/** Returns recent transactions for a budget month. */
+export async function getRecentTransactions(
+  limit = 15,
+  month?: string,
+): Promise<RecentTransactions> {
+  const resolvedMonth = resolveMonth(month);
+  const transactions = (await fetchMonthTransactions(resolvedMonth)).slice(
+    0,
+    limit,
+  );
+  return { month: resolvedMonth, transactions };
+}
+
+/** Returns a single account with its recent transactions for a budget month. */
+export async function getAccountDetail(
+  accountName: string,
+  month?: string,
+): Promise<AccountDetail | { error: string }> {
+  const { accounts } = await getAccountsSummary();
+  const query = accountName.trim().toLowerCase();
+  const matches = accounts.filter(a =>
+    a.name.toLowerCase().includes(query),
+  );
+
+  if (matches.length === 0) {
+    return { error: `No account found matching "${accountName}".` };
+  }
+  if (matches.length > 1) {
+    return {
+      error: `Multiple accounts match "${accountName}": ${matches.map(a => a.name).join(', ')}`,
+    };
+  }
+
+  const account = matches[0];
+  const resolvedMonth = resolveMonth(month);
+  const { start, end } = monthDateRange(resolvedMonth);
+  const { payeeMap, categoryMap } = await getLookupMaps();
+  const txs = await api.getTransactions(account.id, start, end);
+
+  const transactions: TransactionItem[] = txs
+    .filter(tx => !tx.is_parent && !tx.tombstone && !tx.starting_balance_flag)
+    .map(tx => ({
+      id: tx.id,
+      date: tx.date,
+      payee:
+        (tx.payee && payeeMap.get(tx.payee)) ||
+        tx.imported_payee ||
+        'Unknown payee',
+      amount: tx.amount,
+      categoryName: tx.category ? categoryMap.get(tx.category) ?? null : null,
+      accountName: account.name,
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 20);
+
+  return { account, transactions };
+}
+
+/** Returns transactions for a specific expense category in a budget month. */
+export async function getCategoryTransactions(
+  categoryName: string,
+  month?: string,
+): Promise<CategoryTransactions | EnvelopeLookupResult> {
+  const budget = await getBudgetForMonth(month);
+  const lookup = findEnvelope(budget.envelopes, categoryName);
+  if (!lookup.found) {
+    return lookup;
+  }
+
+  const all = await fetchMonthTransactions(budget.month);
+  const transactions = all.filter(
+    tx => tx.categoryName === lookup.envelope.name,
+  );
+
+  return { envelope: lookup.envelope, transactions: transactions.slice(0, 20) };
+}
+
+/** Ranks payees by total spending in a budget month. */
+export async function getTopPayees(
+  limit = 5,
+  month?: string,
+): Promise<PayeeLeaderboard> {
+  const resolvedMonth = resolveMonth(month);
+  const txs = await fetchMonthTransactions(resolvedMonth);
+  const expenseTxs = txs.filter(tx => tx.amount < 0);
+
+  const byPayee = new Map<string, { spent: number; count: number }>();
+  for (const tx of expenseTxs) {
+    const existing = byPayee.get(tx.payee) ?? { spent: 0, count: 0 };
+    existing.spent += Math.abs(tx.amount);
+    existing.count += 1;
+    byPayee.set(tx.payee, existing);
+  }
+
+  const sorted = [...byPayee.entries()]
+    .sort((a, b) => b[1].spent - a[1].spent)
+    .slice(0, limit);
+
+  return {
+    month: resolvedMonth,
+    payees: sorted.map(([payee, data], index) => ({
+      rank: index + 1,
+      payee,
+      spent: data.spent,
+      transactionCount: data.count,
+    })),
+  };
+}
+
+/** Returns a spending breakdown by category (top segments + other). */
+export async function getSpendingBreakdown(
+  limit = 5,
+  month?: string,
+): Promise<SpendingBreakdown> {
+  const resolvedMonth = resolveMonth(month);
+  const { totalSpent, byCategory } =
+    await aggregateSpendingByCategory(resolvedMonth);
+
+  if (totalSpent === 0) {
+    return { month: resolvedMonth, totalSpent: 0, segments: [] };
+  }
+
+  const top = byCategory.slice(0, limit);
+  const topSpentSum = top.reduce((sum, [, spent]) => sum + spent, 0);
+
+  const segments = top.map(([name, spent]) => ({
+    name,
+    spent,
+    percent: Math.round((spent / totalSpent) * 100),
+  }));
+
+  const otherSpent = totalSpent - topSpentSum;
+  if (otherSpent > 0) {
+    segments.push({
+      name: 'Other',
+      spent: otherSpent,
+      percent: Math.round((otherSpent / totalSpent) * 100),
+    });
+  }
+
+  return { month: resolvedMonth, totalSpent, segments };
+}
+
+/** Compares total income vs expenses for a budget month. */
+export async function getIncomeVsExpenses(
+  month?: string,
+): Promise<IncomeVsExpenses> {
+  const budget = await getBudgetForMonth(month);
+  const expenses = budget.summary.totalSpent;
+
+  return {
+    month: budget.month,
+    income: budget.summary.totalIncome,
+    expenses,
+    net: budget.summary.totalIncome - expenses,
+  };
+}
+
+/** Shows how much of the budget has been spent vs remaining. */
+export async function getBudgetUtilization(
+  month?: string,
+): Promise<BudgetUtilization> {
+  const budget = await getBudgetForMonth(month);
+  const { totalBudgeted, totalSpent } = budget.summary;
+  const remaining = totalBudgeted - totalSpent;
+
+  return {
+    month: budget.month,
+    budgeted: totalBudgeted,
+    spent: totalSpent,
+    remaining,
+    percentSpent:
+      totalBudgeted > 0
+        ? Math.min(100, Math.round((totalSpent / totalBudgeted) * 100))
+        : 0,
+  };
+}
+
+/** Dry-run preview of moving budget between two envelopes. */
+export async function previewReallocation(
+  fromCategory: string,
+  toCategory: string,
+  amountDollars: number,
+  month?: string,
+): Promise<ReallocationPreview | { error: string; suggestions?: string[] }> {
+  const budget = await getBudgetForMonth(month);
+  const fromResult = findEnvelope(budget.envelopes, fromCategory);
+  const toResult = findEnvelope(budget.envelopes, toCategory);
+
+  if (!fromResult.found) {
+    return { error: fromResult.error, suggestions: fromResult.suggestions };
+  }
+  if (!toResult.found) {
+    return { error: toResult.error, suggestions: toResult.suggestions };
+  }
+
+  const amount = Math.round(amountDollars * 100);
+  if (amount <= 0) {
+    return { error: 'Amount must be greater than zero.' };
+  }
+
+  const from = fromResult.envelope;
+  const to = toResult.envelope;
+
+  return {
+    month: budget.month,
+    fromEnvelope: from,
+    toEnvelope: to,
+    amount,
+    fromAfter: {
+      budgeted: from.budgeted - amount,
+      balance: from.balance - amount,
+    },
+    toAfter: {
+      budgeted: to.budgeted + amount,
+      balance: to.balance + amount,
+    },
+  };
+}
+
+/** Dry-run preview of covering an overspent envelope from to-budget. */
+export async function previewCoverOverspending(
+  categoryName: string,
+  month?: string,
+): Promise<CoverOverspendingPreview | EnvelopeLookupResult> {
+  const budget = await getBudgetForMonth(month);
+  const lookup = findEnvelope(budget.envelopes, categoryName);
+  if (!lookup.found) {
+    return lookup;
+  }
+
+  const amountNeeded =
+    lookup.envelope.balance < 0 ? Math.abs(lookup.envelope.balance) : 0;
+  const toBudget = budget.summary.toBudget;
+
+  return {
+    month: budget.month,
+    envelope: lookup.envelope,
+    amountNeeded,
+    toBudget,
+    canCover: amountNeeded > 0 && toBudget >= amountNeeded,
+    toBudgetAfter: toBudget - amountNeeded,
+  };
+}
+
+/** Suggests a category for a payee based on past transaction history. */
+export async function suggestCategory(
+  payeeName: string,
+): Promise<CategorizationSuggestion> {
+  const month = resolveMonth();
+  const txs = await fetchMonthTransactions(month);
+  const query = payeeName.trim().toLowerCase();
+
+  const matching = txs.filter(tx =>
+    tx.payee.toLowerCase().includes(query),
+  );
+
+  if (matching.length === 0) {
+    const allTxs = await fetchMonthTransactions(month);
+    const historical = allTxs.filter(tx =>
+      tx.payee.toLowerCase().includes(query),
+    );
+    if (historical.length === 0) {
+      return {
+        payee: payeeName,
+        suggestedCategory: null,
+        confidence: 'none',
+        basedOnTransactions: 0,
+        message: `No transactions found for payee "${payeeName}".`,
+      };
+    }
+  }
+
+  const relevant = matching.length > 0 ? matching : txs;
+  const categoryCounts = new Map<string, number>();
+  for (const tx of relevant) {
+    if (tx.categoryName) {
+      categoryCounts.set(
+        tx.categoryName,
+        (categoryCounts.get(tx.categoryName) ?? 0) + 1,
+      );
+    }
+  }
+
+  const sorted = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1]);
+  if (sorted.length === 0) {
+    return {
+      payee: payeeName,
+      suggestedCategory: null,
+      confidence: 'none',
+      basedOnTransactions: relevant.length,
+      message: 'No categorized transactions found for this payee.',
+    };
+  }
+
+  const [topCategory, count] = sorted[0];
+  const ratio = count / relevant.length;
+  let confidence: CategorizationSuggestion['confidence'] = 'low';
+  if (ratio >= 0.8 && count >= 3) {
+    confidence = 'high';
+  } else if (ratio >= 0.5 || count >= 2) {
+    confidence = 'medium';
+  }
+
+  return {
+    payee: payeeName,
+    suggestedCategory: topCategory,
+    confidence,
+    basedOnTransactions: count,
+    message: `Based on ${count} similar transaction${count === 1 ? '' : 's'}.`,
+  };
+}
+
+/** Builds a comparison metric between two numeric values. */
+function comparisonMetric(valueA: number, valueB: number): MonthComparisonMetric {
+  return { valueA, valueB, delta: valueA - valueB };
+}
+
+/** Computes percent change from B to A, or null when B is zero. */
+function percentChange(valueA: number, valueB: number): number | null {
+  if (valueB === 0) {
+    return valueA > 0 ? null : 0;
+  }
+  return Math.round(((valueA - valueB) / valueB) * 100);
+}
+
+/**
+ * Compares budget metrics between two months.
+ * Defaults to `month` vs the prior month when `compareToMonth` is omitted.
+ */
+export async function compareMonths(
+  month?: string,
+  compareToMonth?: string,
+): Promise<MonthComparison> {
+  const monthA = resolveMonth(month);
+  const monthB = compareToMonth
+    ? resolveMonth(compareToMonth)
+    : shiftMonth(monthA, -1);
+
+  const [budgetA, budgetB] = await Promise.all([
+    getBudgetForMonth(monthA),
+    getBudgetForMonth(monthB),
+  ]);
+
+  const envelopesA = new Map(budgetA.envelopes.map(envelope => [envelope.name, envelope]));
+  const envelopesB = new Map(budgetB.envelopes.map(envelope => [envelope.name, envelope]));
+  const allNames = new Set([...envelopesA.keys(), ...envelopesB.keys()]);
+
+  const changes: CategoryMonthChange[] = [];
+  for (const name of allNames) {
+    const spentA = envelopesA.get(name)?.spent ?? 0;
+    const spentB = envelopesB.get(name)?.spent ?? 0;
+    if (spentA === 0 && spentB === 0) {
+      continue;
+    }
+
+    changes.push({
+      name,
+      spentA,
+      spentB,
+      delta: spentA - spentB,
+      percentChange: percentChange(spentA, spentB),
+    });
+  }
+
+  changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+  const incomeA = budgetA.summary.totalIncome;
+  const incomeB = budgetB.summary.totalIncome;
+  const spentA = budgetA.summary.totalSpent;
+  const spentB = budgetB.summary.totalSpent;
+
+  return {
+    monthA,
+    monthB,
+    totalSpent: comparisonMetric(spentA, spentB),
+    totalIncome: comparisonMetric(incomeA, incomeB),
+    totalBudgeted: comparisonMetric(
+      budgetA.summary.totalBudgeted,
+      budgetB.summary.totalBudgeted,
+    ),
+    net: comparisonMetric(incomeA - spentA, incomeB - spentB),
+    topChanges: changes.filter(change => change.delta !== 0).slice(0, 6),
+  };
+}
+
+/** Returns a composite month-at-a-glance digest for the advisor. */
+export async function getBudgetDigest(month?: string): Promise<BudgetDigest> {
+  const resolvedMonth = resolveMonth(month);
+
+  const [health, overspending, toBudget, topCategories, incomeVsExpenses] =
+    await Promise.all([
+      getBudgetHealth(resolvedMonth),
+      getOverspendingSummary(resolvedMonth),
+      getToBudgetStatus(resolvedMonth),
+      getTopSpendingCategories(3, resolvedMonth),
+      getIncomeVsExpenses(resolvedMonth),
+    ]);
+
+  return {
+    month: resolvedMonth,
+    health,
+    overspending: {
+      count: overspending.count,
+      totalOver: overspending.totalOver,
+      topEnvelopes: overspending.envelopes.slice(0, 3).map(envelope => ({
+        id: envelope.id,
+        name: envelope.name,
+        balance: envelope.balance,
+      })),
+    },
+    toBudget,
+    topCategories: topCategories.categories,
+    incomeVsExpenses,
+  };
+}

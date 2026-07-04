@@ -1,9 +1,12 @@
-import { getCurrentMonthBudget } from '@/lib/actual';
+import { getBudgetForMonth } from '@/lib/actual';
+import { resolveMonth } from '@/lib/month';
 
-/** Returns the current month's budget data as JSON. */
-export async function GET() {
+/** Returns budget data for a month as JSON (defaults to current month). */
+export async function GET(request: Request) {
   try {
-    const budget = await getCurrentMonthBudget();
+    const { searchParams } = new URL(request.url);
+    const month = resolveMonth(searchParams.get('month') ?? undefined);
+    const budget = await getBudgetForMonth(month);
     return Response.json(budget);
   } catch (err) {
     const message =

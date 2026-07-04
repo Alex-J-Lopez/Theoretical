@@ -27,3 +27,209 @@ export type BudgetData = {
 export type EnvelopeLookupResult =
   | { found: true; envelope: Envelope }
   | { found: false; error: string; suggestions: string[] };
+
+export type OverspendingSummary = {
+  month: string;
+  count: number;
+  totalOver: number;
+  envelopes: Envelope[];
+};
+
+export type ToBudgetStatus = {
+  month: string;
+  toBudget: number;
+  isZeroBased: boolean;
+};
+
+export type BudgetHealthStatus = 'healthy' | 'warning' | 'critical';
+
+export type BudgetHealth = {
+  month: string;
+  status: BudgetHealthStatus;
+  verdict: string;
+  overspentCount: number;
+  percentEnvelopesOver: number;
+  toBudget: number;
+};
+
+export type EnvelopeProgressItem = {
+  id: string;
+  name: string;
+  budgeted: number;
+  spent: number;
+  percentUsed: number;
+};
+
+export type EnvelopeProgress = {
+  month: string;
+  envelopes: EnvelopeProgressItem[];
+};
+
+export type EnvelopeComparison = {
+  month: string;
+  envelopeA: Envelope;
+  envelopeB: Envelope;
+};
+
+export type SpendingPace = {
+  month: string;
+  envelope: Envelope;
+  dayOfMonth: number;
+  daysInMonth: number;
+  percentThroughMonth: number;
+  percentOfBudgetUsed: number;
+  onTrack: boolean;
+};
+
+export type CategoryRankingItem = {
+  rank: number;
+  name: string;
+  spent: number;
+  percentOfTotal: number;
+};
+
+export type CategoryRanking = {
+  month: string;
+  totalSpent: number;
+  categories: CategoryRankingItem[];
+};
+
+export type AccountItem = {
+  id: string;
+  name: string;
+  balance: number;
+  offbudget?: boolean;
+};
+
+export type AccountsSummary = {
+  accounts: AccountItem[];
+  totalBalance: number;
+};
+
+export type TransactionItem = {
+  id: string;
+  date: string;
+  payee: string;
+  amount: number;
+  categoryName: string | null;
+  accountName: string;
+};
+
+export type RecentTransactions = {
+  month: string;
+  transactions: TransactionItem[];
+};
+
+export type AccountDetail = {
+  account: AccountItem;
+  transactions: TransactionItem[];
+};
+
+export type CategoryTransactions = {
+  envelope: Envelope;
+  transactions: TransactionItem[];
+};
+
+export type PayeeRankingItem = {
+  rank: number;
+  payee: string;
+  spent: number;
+  transactionCount: number;
+};
+
+export type PayeeLeaderboard = {
+  month: string;
+  payees: PayeeRankingItem[];
+};
+
+export type SpendingBreakdownSegment = {
+  name: string;
+  spent: number;
+  percent: number;
+};
+
+export type SpendingBreakdown = {
+  month: string;
+  totalSpent: number;
+  segments: SpendingBreakdownSegment[];
+};
+
+export type IncomeVsExpenses = {
+  month: string;
+  income: number;
+  expenses: number;
+  net: number;
+};
+
+export type BudgetUtilization = {
+  month: string;
+  budgeted: number;
+  spent: number;
+  remaining: number;
+  percentSpent: number;
+};
+
+export type ReallocationPreview = {
+  month: string;
+  fromEnvelope: Envelope;
+  toEnvelope: Envelope;
+  amount: number;
+  fromAfter: { budgeted: number; balance: number };
+  toAfter: { budgeted: number; balance: number };
+};
+
+export type CoverOverspendingPreview = {
+  month: string;
+  envelope: Envelope;
+  amountNeeded: number;
+  toBudget: number;
+  canCover: boolean;
+  toBudgetAfter: number;
+};
+
+export type CategorizationConfidence = 'high' | 'medium' | 'low' | 'none';
+
+export type CategorizationSuggestion = {
+  payee: string;
+  suggestedCategory: string | null;
+  confidence: CategorizationConfidence;
+  basedOnTransactions: number;
+  message: string;
+};
+
+export type MonthComparisonMetric = {
+  valueA: number;
+  valueB: number;
+  delta: number;
+};
+
+export type CategoryMonthChange = {
+  name: string;
+  spentA: number;
+  spentB: number;
+  delta: number;
+  percentChange: number | null;
+};
+
+export type MonthComparison = {
+  monthA: string;
+  monthB: string;
+  totalSpent: MonthComparisonMetric;
+  totalIncome: MonthComparisonMetric;
+  totalBudgeted: MonthComparisonMetric;
+  net: MonthComparisonMetric;
+  topChanges: CategoryMonthChange[];
+};
+
+export type BudgetDigest = {
+  month: string;
+  health: BudgetHealth;
+  overspending: {
+    count: number;
+    totalOver: number;
+    topEnvelopes: Pick<Envelope, 'id' | 'name' | 'balance'>[];
+  };
+  toBudget: ToBudgetStatus;
+  topCategories: CategoryRankingItem[];
+  incomeVsExpenses: IncomeVsExpenses;
+};

@@ -9,6 +9,8 @@ import type {
   BudgetDigest,
   BudgetHealth,
   BudgetUtilization,
+  CategorizationBatch,
+  CategorizationConfidence,
   CategoryMonthChange,
   CategoryRanking,
   CategoryTransactions,
@@ -28,7 +30,10 @@ import type {
   SpendingBreakdown,
   SpendingPace,
   ToBudgetStatus,
+  TransactionDetail,
+  TransactionCategorizationProposal,
   TransactionItem,
+  UncategorizedTransactions,
 } from './types';
 
 type PayeeEntity = { id: string; name: string };
@@ -140,16 +145,16 @@ async function getLookupMaps() {
 }
 
 /** Fetches and normalizes transactions for a month across all open accounts. */
-async function fetchMonthTransactions(
+async function fetchMonthTransactionDetails(
   month: string,
-): Promise<TransactionItem[]> {
+): Promise<TransactionDetail[]> {
   await ensureConnected();
   const { start, end } = monthDateRange(month);
   const accounts = await api.getAccounts();
   const { payeeMap, categoryMap } = await getLookupMaps();
   const accountMap = new Map(accounts.map(a => [a.id, a.name]));
 
-  const items: TransactionItem[] = [];
+  const items: TransactionDetail[] = [];
 
   for (const account of accounts) {
     if (account.closed) {
@@ -174,11 +179,122 @@ async function fetchMonthTransactions(
         amount: tx.amount,
         categoryName: tx.category ? categoryMap.get(tx.category) ?? null : null,
         accountName: accountMap.get(tx.account) ?? 'Unknown account',
+        accountId: account.id,
+        payeeId: tx.payee ?? null,
+        isTransfer: Boolean(tx.transfer_id),
       });
     }
   }
 
   return items.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Fetches transactions for display (without write-back metadata). */
+async function fetchMonthTransactions(
+  month: string,
+): Promise<TransactionItem[]> {
+  const details = await fetchMonthTransactionDetails(month);
+  return details.map(tx => ({
+    id: tx.id,
+    date: tx.date,
+    payee: tx.payee,
+    amount: tx.amount,
+    categoryName: tx.categoryName,
+    accountName: tx.accountName,
+  }));
+}
+
+/** Fetches expense transactions across a lookback window for payee history. */
+async function fetchHistoricalExpenseTransactions(
+  month: string,
+  lookbackMonths = 6,
+): Promise<TransactionDetail[]> {
+  const months: string[] = [];
+  let cursor = resolveMonth(month);
+  for (let i = 0; i < lookbackMonths; i += 1) {
+    months.push(cursor);
+    cursor = shiftMonth(cursor, -1);
+  }
+
+  const batches = await Promise.all(
+    months.map(m => fetchMonthTransactionDetails(m)),
+  );
+
+  const seen = new Set<string>();
+  const combined: TransactionDetail[] = [];
+
+  for (const batch of batches) {
+    for (const tx of batch) {
+      if (seen.has(tx.id)) {
+        continue;
+      }
+      seen.add(tx.id);
+      if (tx.amount < 0 && !tx.isTransfer) {
+        combined.push(tx);
+      }
+    }
+  }
+
+  return combined;
+}
+
+/** Computes category suggestion confidence from historical payee transactions. */
+function computePayeeCategorySuggestion(
+  payee: string,
+  historicalTxs: TransactionDetail[],
+): Pick<
+  CategorizationSuggestion,
+  'suggestedCategory' | 'confidence' | 'basedOnTransactions' | 'message'
+> {
+  const query = payee.trim().toLowerCase();
+  const relevant = historicalTxs.filter(tx =>
+    tx.payee.toLowerCase().includes(query),
+  );
+
+  if (relevant.length === 0) {
+    return {
+      suggestedCategory: null,
+      confidence: 'none',
+      basedOnTransactions: 0,
+      message: `No transaction history found for "${payee}".`,
+    };
+  }
+
+  const categoryCounts = new Map<string, number>();
+  for (const tx of relevant) {
+    if (tx.categoryName) {
+      categoryCounts.set(
+        tx.categoryName,
+        (categoryCounts.get(tx.categoryName) ?? 0) + 1,
+      );
+    }
+  }
+
+  const sorted = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1]);
+  if (sorted.length === 0) {
+    return {
+      suggestedCategory: null,
+      confidence: 'none',
+      basedOnTransactions: relevant.length,
+      message: 'No categorized transactions found for this payee.',
+    };
+  }
+
+  const [topCategory, count] = sorted[0];
+  const ratio = count / relevant.length;
+  let confidence: CategorizationConfidence = 'low';
+  if (ratio >= 0.8 && count >= 3) {
+    confidence = 'high';
+  } else if (ratio >= 0.5 || count >= 2) {
+    confidence = 'medium';
+  }
+
+  return {
+    suggestedCategory: topCategory,
+    confidence,
+    basedOnTransactions: count,
+    message: `Based on ${count} similar transaction${count === 1 ? '' : 's'}.`,
+  };
 }
 
 /** Aggregates expense transaction amounts by category for a month. */
@@ -638,66 +754,115 @@ export async function suggestCategory(
   payeeName: string,
 ): Promise<CategorizationSuggestion> {
   const month = resolveMonth();
-  const txs = await fetchMonthTransactions(month);
-  const query = payeeName.trim().toLowerCase();
-
-  const matching = txs.filter(tx =>
-    tx.payee.toLowerCase().includes(query),
-  );
-
-  if (matching.length === 0) {
-    const allTxs = await fetchMonthTransactions(month);
-    const historical = allTxs.filter(tx =>
-      tx.payee.toLowerCase().includes(query),
-    );
-    if (historical.length === 0) {
-      return {
-        payee: payeeName,
-        suggestedCategory: null,
-        confidence: 'none',
-        basedOnTransactions: 0,
-        message: `No transactions found for payee "${payeeName}".`,
-      };
-    }
-  }
-
-  const relevant = matching.length > 0 ? matching : txs;
-  const categoryCounts = new Map<string, number>();
-  for (const tx of relevant) {
-    if (tx.categoryName) {
-      categoryCounts.set(
-        tx.categoryName,
-        (categoryCounts.get(tx.categoryName) ?? 0) + 1,
-      );
-    }
-  }
-
-  const sorted = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1]);
-  if (sorted.length === 0) {
-    return {
-      payee: payeeName,
-      suggestedCategory: null,
-      confidence: 'none',
-      basedOnTransactions: relevant.length,
-      message: 'No categorized transactions found for this payee.',
-    };
-  }
-
-  const [topCategory, count] = sorted[0];
-  const ratio = count / relevant.length;
-  let confidence: CategorizationSuggestion['confidence'] = 'low';
-  if (ratio >= 0.8 && count >= 3) {
-    confidence = 'high';
-  } else if (ratio >= 0.5 || count >= 2) {
-    confidence = 'medium';
-  }
+  const historical = await fetchHistoricalExpenseTransactions(month);
+  const suggestion = computePayeeCategorySuggestion(payeeName, historical);
 
   return {
     payee: payeeName,
-    suggestedCategory: topCategory,
-    confidence,
-    basedOnTransactions: count,
-    message: `Based on ${count} similar transaction${count === 1 ? '' : 's'}.`,
+    ...suggestion,
+  };
+}
+
+/** Returns uncategorized expense transaction IDs for a budget month. */
+export async function getUncategorizedTransactionIds(
+  month?: string,
+): Promise<string[]> {
+  const resolvedMonth = resolveMonth(month);
+  const all = await fetchMonthTransactionDetails(resolvedMonth);
+  return all
+    .filter(tx => !tx.categoryName && tx.amount < 0 && !tx.isTransfer)
+    .map(tx => tx.id);
+}
+
+/** Returns uncategorized expense transactions for a budget month. */
+export async function getUncategorizedTransactions(
+  month?: string,
+  limit = 20,
+): Promise<UncategorizedTransactions> {
+  const resolvedMonth = resolveMonth(month);
+  const all = await fetchMonthTransactionDetails(resolvedMonth);
+  const uncategorized = all.filter(
+    tx => !tx.categoryName && tx.amount < 0 && !tx.isTransfer,
+  );
+
+  return {
+    month: resolvedMonth,
+    transactions: uncategorized.slice(0, limit),
+    count: uncategorized.length,
+  };
+}
+
+/** Proposes categories for uncategorized transactions with confidence levels. */
+export async function proposeCategorizations(
+  month?: string,
+  limit = 15,
+): Promise<CategorizationBatch> {
+  const resolvedMonth = resolveMonth(month);
+  const { transactions, count } = await getUncategorizedTransactions(
+    resolvedMonth,
+    limit,
+  );
+
+  if (transactions.length === 0) {
+    return {
+      month: resolvedMonth,
+      proposals: [],
+      summary: { total: 0, highConfidence: 0, needsInput: 0 },
+    };
+  }
+
+  await ensureConnected();
+  const categories = await api.getCategories();
+  const categoryIdByName = new Map(
+    (categories as CategoryEntity[])
+      .filter(c => 'name' in c && c.name)
+      .map(c => [c.name, c.id]),
+  );
+
+  const historical = await fetchHistoricalExpenseTransactions(resolvedMonth);
+  const proposals: TransactionCategorizationProposal[] = [];
+
+  for (const tx of transactions) {
+    const suggestion = computePayeeCategorySuggestion(tx.payee, historical);
+    const suggestedCategoryName = suggestion.suggestedCategory;
+    const suggestedCategoryId = suggestedCategoryName
+      ? (categoryIdByName.get(suggestedCategoryName) ?? null)
+      : null;
+
+    const needsUserInput =
+      suggestion.confidence === 'low' ||
+      suggestion.confidence === 'none' ||
+      !suggestedCategoryId;
+
+    proposals.push({
+      transactionId: tx.id,
+      accountId: tx.accountId,
+      accountName: tx.accountName,
+      payee: tx.payee,
+      amount: tx.amount,
+      date: tx.date,
+      suggestedCategoryId,
+      suggestedCategoryName,
+      confidence: suggestion.confidence,
+      basedOnTransactions: suggestion.basedOnTransactions,
+      needsUserInput,
+      rationale: suggestion.message,
+    });
+  }
+
+  const highConfidence = proposals.filter(
+    p => p.confidence === 'high' && p.suggestedCategoryId,
+  ).length;
+  const needsInput = proposals.filter(p => p.needsUserInput).length;
+
+  return {
+    month: resolvedMonth,
+    proposals,
+    summary: {
+      total: count,
+      highConfidence,
+      needsInput,
+    },
   };
 }
 

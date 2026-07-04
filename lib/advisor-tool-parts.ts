@@ -22,6 +22,9 @@ export const advisorToolNames = [
   'previewReallocation',
   'previewCoverOverspending',
   'suggestCategory',
+  'getUncategorizedTransactions',
+  'proposeCategorizations',
+  'applyCategorizations',
 ] as const;
 
 export type AdvisorToolName = (typeof advisorToolNames)[number];

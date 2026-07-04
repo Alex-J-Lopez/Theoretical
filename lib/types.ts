@@ -115,6 +115,61 @@ export type TransactionItem = {
   accountName: string;
 };
 
+/** Transaction with account metadata needed for categorization write-back. */
+export type TransactionDetail = TransactionItem & {
+  accountId: string;
+  payeeId: string | null;
+  isTransfer: boolean;
+};
+
+export type UncategorizedTransactions = {
+  month: string;
+  transactions: TransactionDetail[];
+  count: number;
+};
+
+export type TransactionCategorizationProposal = {
+  transactionId: string;
+  accountId: string;
+  accountName: string;
+  payee: string;
+  amount: number;
+  date: string;
+  suggestedCategoryId: string | null;
+  suggestedCategoryName: string | null;
+  confidence: CategorizationConfidence;
+  basedOnTransactions: number;
+  needsUserInput: boolean;
+  rationale: string;
+};
+
+export type CategorizationBatch = {
+  month: string;
+  proposals: TransactionCategorizationProposal[];
+  summary: {
+    total: number;
+    highConfidence: number;
+    needsInput: number;
+  };
+};
+
+export type CategorizationApplyItem = {
+  transactionId: string;
+  categoryId: string;
+};
+
+export type CategorizationApplyResult = {
+  applied: number;
+  failed: Array<{ transactionId: string; error: string }>;
+};
+
+export type CategorizationNotificationStatus = {
+  pending: boolean;
+  count: number;
+  month: string;
+  transactionIds: string[];
+};
+
 export type RecentTransactions = {
   month: string;
   transactions: TransactionItem[];

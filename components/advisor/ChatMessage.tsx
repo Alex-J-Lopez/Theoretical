@@ -3,18 +3,21 @@ import type { ToolUIPart, UIMessage } from 'ai';
 import { isAdvisorToolPart } from '@/lib/advisor-tool-parts';
 import { hasVisibleChatContent } from '@/lib/advisor-message-parts';
 
+import type { CategorizationReviewCallbacks } from './advisor-tool-callbacks';
 import { MarkdownContent } from './MarkdownContent';
 import { ToolPart } from './ToolPart';
 
 type ChatMessageProps = {
   message: UIMessage;
   hideToolParts?: boolean;
+  toolCallbacks?: CategorizationReviewCallbacks;
 };
 
 /** Renders a single chat message bubble with text and tool parts. */
 export function ChatMessage({
   message,
   hideToolParts = false,
+  toolCallbacks,
 }: ChatMessageProps) {
   const isUser = message.role === 'user';
   const hasVisibleContent = hasVisibleChatContent(message, hideToolParts);
@@ -66,6 +69,7 @@ export function ChatMessage({
                 <ToolPart
                   key={`${message.id}-tool-${index}`}
                   part={part as ToolUIPart}
+                  callbacks={toolCallbacks}
                 />
               );
             }

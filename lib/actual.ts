@@ -40,7 +40,7 @@ function getConfig() {
   };
 }
 
-/** Ensures a single shared connection to Actual is initialized and synced. */
+/** Ensures a single shared connection to Actual is initialized (no sync). */
 export function ensureConnected() {
   if (!ready) {
     ready = (async () => {
@@ -51,7 +51,6 @@ export function ensureConnected() {
       await api.downloadBudget(syncId, {
         password: encryptPassword || undefined,
       });
-      await api.sync();
     })();
   }
   return ready;
@@ -62,7 +61,7 @@ export function resetConnection() {
   ready = null;
 }
 
-/** Forces a fresh connection and sync to Actual. */
+/** Forces a fresh connection to Actual (re-download budget, no sync). */
 export async function connect() {
   resetConnection();
   await ensureConnected();

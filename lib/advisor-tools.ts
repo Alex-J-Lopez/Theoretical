@@ -20,12 +20,21 @@ import {
   getToBudgetStatus,
   getTopPayees,
   getTopSpendingCategories,
+  getUncategorizedTransactions,
   previewCoverOverspending,
   previewReallocation,
+  proposeCategorizations,
   suggestCategory,
 } from './advisor-data';
 import { getBudgetForMonth } from './actual';
-import type { BudgetData, EnvelopeLookupResult } from './types';
+import { applyCategorizations } from './transactions';
+import type {
+  BudgetData,
+  CategorizationApplyResult,
+  CategorizationBatch,
+  EnvelopeLookupResult,
+  UncategorizedTransactions,
+} from './types';
 
 const monthField = {
   month: z
@@ -270,5 +279,55 @@ export const advisorTools = {
       payeeName: z.string().describe('Payee or merchant name'),
     }),
     execute: async ({ payeeName }) => suggestCategory(payeeName),
+  }),
+
+  getUncategorizedTransactions: tool({
+    description:
+      'List uncategorized expense transactions for a budget month. Use when starting categorization or when the user asks about uncategorized transactions.',
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .min(1)
+        .max(30)
+        .optional()
+        .describe('Max transactions to return (default 20)'),
+      ...monthField,
+    }),
+    execute: async ({ limit, month }): Promise<UncategorizedTransactions> =>
+      getUncategorizedTransactions(month, limit ?? 20),
+  }),
+
+  proposeCategorizations: tool({
+    description:
+      'Propose categories for uncategorized transactions with confidence levels. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.',
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .min(1)
+        .max(20)
+        .optional()
+        .describe('Max proposals to return (default 15)'),
+      ...monthField,
+    }),
+    execute: async ({ limit, month }): Promise<CategorizationBatch> =>
+      proposeCategorizations(month, limit ?? 15),
+  }),
+
+  applyCategorizations: tool({
+    description:
+      'Apply approved category assignments to transactions. Only call after the user explicitly confirms categorizations in chat or via the review UI — never apply without confirmation.',
+    inputSchema: z.object({
+      items: z
+        .array(
+          z.object({
+            transactionId: z.string().describe('Transaction ID to categorize'),
+            categoryId: z.string().describe('Category UUID to assign'),
+          }),
+        )
+        .min(1)
+        .describe('Approved categorizations to apply'),
+    }),
+    execute: async ({ items }): Promise<CategorizationApplyResult> =>
+      applyCategorizations(items),
   }),
 };

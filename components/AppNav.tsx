@@ -13,7 +13,7 @@ export function AppNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="sticky bottom-0 border-t border-border bg-background px-4 py-2">
+    <nav className="sticky bottom-0 border-t border-border bg-background px-4 py-2 md:px-8 md:py-3">
       <div className="flex gap-2">
         {TABS.map(tab => {
           const isActive =

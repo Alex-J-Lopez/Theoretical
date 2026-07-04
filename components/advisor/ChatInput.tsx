@@ -48,7 +48,7 @@ export function ChatInput({
           value={value}
           onChange={event => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask your advisor…"
+          placeholder={isStreaming ? 'Advisor is responding…' : 'Ask your advisor…'}
           rows={1}
           disabled={isStreaming}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted focus:border-mint disabled:opacity-60"
@@ -56,9 +56,17 @@ export function ChatInput({
         <button
           type="submit"
           disabled={isStreaming || !value.trim()}
-          className="rounded-xl bg-mint px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+          className="flex min-w-[4.5rem] items-center justify-center rounded-xl bg-mint px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
         >
-          Send
+          {isStreaming ? (
+            <span className="flex items-center gap-1" aria-label="Sending">
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white [animation-delay:-0.3s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white [animation-delay:-0.15s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white" />
+            </span>
+          ) : (
+            'Send'
+          )}
         </button>
       </div>
     </form>

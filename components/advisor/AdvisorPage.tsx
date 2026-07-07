@@ -129,7 +129,7 @@ function AdvisorChatSession({
   }
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       {showPanel && (
         <GenerativeUIPanel parts={panelParts} toolCallbacks={toolCallbacks} />
       )}
@@ -193,7 +193,7 @@ function AdvisorChatSession({
           onSubmit={() => submitMessage(input)}
         />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -296,19 +296,18 @@ export function AdvisorPage() {
 
   return (
     <AppShell>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <ChatHistoryPanel
-          open={historyOpen}
-          sessions={sessions}
-          activeSessionId={activeSessionId}
-          onSelect={switchSession}
-          onDelete={handleDeleteSession}
-          onNewChat={startNewChat}
-          onClose={() => setHistoryOpen(false)}
-        />
+      <ChatHistoryPanel
+        open={historyOpen}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        onSelect={switchSession}
+        onDelete={handleDeleteSession}
+        onNewChat={startNewChat}
+        onClose={() => setHistoryOpen(false)}
+      />
 
-        <div className="flex min-h-0 flex-1 flex-col">
-          <header className={pageHeaderClassName}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <header className={pageHeaderClassName}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h1 className={pageTitleClassName}>Advisor</h1>
@@ -342,7 +341,6 @@ export function AdvisorPage() {
             shouldStartCategorization={shouldStartCategorization}
             onPersist={handlePersist}
           />
-        </div>
       </div>
     </AppShell>
   );

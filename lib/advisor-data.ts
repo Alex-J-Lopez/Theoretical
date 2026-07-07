@@ -221,19 +221,25 @@ async function fetchMonthTransactionDetails(
   return items.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Fetches transactions for display (without write-back metadata). */
-async function fetchMonthTransactions(
-  month: string,
-): Promise<TransactionItem[]> {
-  const details = await fetchMonthTransactionDetails(month);
-  return details.map(tx => ({
+/** Maps a transaction detail to a client-safe display item. */
+function toTransactionItem(tx: TransactionDetail): TransactionItem {
+  return {
     id: tx.id,
     date: tx.date,
     payee: tx.payee,
     amount: tx.amount,
     categoryName: tx.categoryName,
     accountName: tx.accountName,
-  }));
+    isTransfer: tx.isTransfer,
+  };
+}
+
+/** Fetches transactions for display (without write-back metadata). */
+async function fetchMonthTransactions(
+  month: string,
+): Promise<TransactionItem[]> {
+  const details = await fetchMonthTransactionDetails(month);
+  return details.map(toTransactionItem);
 }
 
 /** Fetches expense transactions across a lookback window for payee history. */
@@ -531,9 +537,18 @@ export async function getAccountsSummary(): Promise<AccountsSummary> {
     })),
   );
 
-  const totalBalance = withBalances.reduce((sum, a) => sum + a.balance, 0);
+  const netWorth = withBalances.reduce((sum, a) => sum + a.balance, 0);
+  const totalBalance = withBalances
+    .filter(a => !a.offbudget)
+    .reduce((sum, a) => sum + a.balance, 0);
+  const cash = withBalances
+    .filter(a => a.balance > 0)
+    .reduce((sum, a) => sum + a.balance, 0);
+  const debt = withBalances
+    .filter(a => a.balance < 0)
+    .reduce((sum, a) => sum + Math.abs(a.balance), 0);
 
-  return { accounts: withBalances, totalBalance };
+  return { accounts: withBalances, netWorth, totalBalance, cash, debt };
 }
 
 /** Returns recent transactions for a budget month. */
@@ -571,25 +586,10 @@ export async function getAccountDetail(
 
   const account = matches[0];
   const resolvedMonth = resolveMonth(month);
-  const { start, end } = monthDateRange(resolvedMonth);
-  const { payeeMap, categoryMap } = await getLookupMaps();
-  const txs = await api.getTransactions(account.id, start, end);
-
-  const transactions: TransactionItem[] = txs
-    .filter(tx => !tx.is_parent && !tx.tombstone && !tx.starting_balance_flag)
-    .map(tx => ({
-      id: tx.id,
-      date: tx.date,
-      payee:
-        (tx.payee && payeeMap.get(tx.payee)) ||
-        tx.imported_payee ||
-        'Unknown payee',
-      amount: tx.amount,
-      categoryName: tx.category ? categoryMap.get(tx.category) ?? null : null,
-      accountName: account.name,
-    }))
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 20);
+  const transactions = (await fetchMonthTransactionDetails(resolvedMonth))
+    .filter(tx => tx.accountId === account.id)
+    .slice(0, 20)
+    .map(toTransactionItem);
 
   return { account, transactions };
 }
@@ -619,8 +619,8 @@ export async function getTopPayees(
   month?: string,
 ): Promise<PayeeLeaderboard> {
   const resolvedMonth = resolveMonth(month);
-  const txs = await fetchMonthTransactions(resolvedMonth);
-  const expenseTxs = txs.filter(tx => tx.amount < 0);
+  const txs = await fetchMonthTransactionDetails(resolvedMonth);
+  const expenseTxs = txs.filter(tx => tx.amount < 0 && !tx.isTransfer);
 
   const byPayee = new Map<string, { spent: number; count: number }>();
   for (const tx of expenseTxs) {

@@ -147,7 +147,8 @@ export const advisorTools = {
   }),
 
   getAccounts: tool({
-    description: 'Get all accounts with current balances.',
+    description:
+      'Get all accounts with current balances, plus net worth (all accounts), total balance (on-budget only), cash, and debt.',
     inputSchema: z.object({}),
     execute: async () => getAccountsSummary(),
   }),

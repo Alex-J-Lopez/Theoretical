@@ -9,15 +9,46 @@ import type {
 
 import { EnvelopeRow } from '@/components/EnvelopeRow';
 
+/** Formats category or transfer label for transaction list rows. */
+function transactionCategorySuffix(tx: TransactionItem): string {
+  if (tx.isTransfer) {
+    return ' · Transfer';
+  }
+  if (tx.categoryName) {
+    return ` · ${tx.categoryName}`;
+  }
+  return '';
+}
+
 /** Card grid of account balances. */
 export function AccountVault({ data }: { data: AccountsSummary }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-xl bg-mint/10 px-4 py-3">
-        <p className="text-xs text-muted">Total balance</p>
+        <p className="text-xs text-muted">Net worth</p>
         <p className="text-xl font-semibold tabular-nums text-foreground">
-          {formatMoney(data.totalBalance)}
+          {formatMoney(data.netWorth)}
         </p>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl bg-card px-3 py-2.5">
+          <p className="text-xs text-muted">Total balance</p>
+          <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+            {formatMoney(data.totalBalance)}
+          </p>
+        </div>
+        <div className="rounded-xl bg-card px-3 py-2.5">
+          <p className="text-xs text-muted">Cash</p>
+          <p className="mt-0.5 text-sm font-semibold tabular-nums text-mint">
+            {formatMoney(data.cash)}
+          </p>
+        </div>
+        <div className="rounded-xl bg-card px-3 py-2.5">
+          <p className="text-xs text-muted">Debt</p>
+          <p className="mt-0.5 text-sm font-semibold tabular-nums text-negative">
+            {formatMoney(-data.debt)}
+          </p>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {data.accounts.map(account => (
@@ -67,7 +98,7 @@ export function TransactionFeed({
               </p>
               <p className="text-xs text-muted">
                 {tx.date} · {tx.accountName}
-                {tx.categoryName ? ` · ${tx.categoryName}` : ''}
+                {transactionCategorySuffix(tx)}
               </p>
             </div>
             <p

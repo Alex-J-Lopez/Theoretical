@@ -36,7 +36,8 @@ import type {
   UncategorizedTransactions,
 } from './types';
 
-type PayeeEntity = { id: string; name: string };
+type PayeeEntity = { id: string; name: string; transfer_acct?: string };
+type AccountEntity = { id: string; name: string; offbudget?: boolean; closed?: boolean };
 type CategoryEntity = {
   id: string;
   name: string;
@@ -140,8 +141,31 @@ async function getLookupMaps() {
       .filter(c => 'name' in c && c.name)
       .map(c => [c.id, c.name]),
   );
+  const transferPayeeTargets = new Map(
+    (payees as PayeeEntity[])
+      .filter(p => p.transfer_acct)
+      .map(p => [p.id, p.transfer_acct!]),
+  );
 
-  return { payeeMap, categoryMap };
+  return { payeeMap, categoryMap, transferPayeeTargets };
+}
+
+/** True when a transaction is an on-budget transfer that does not need a category. */
+export function isNonCategorizableTransfer(
+  tx: { transfer_id?: string | null; payee?: string | null },
+  sourceAccount: { offbudget?: boolean },
+  transferPayeeTargets: Map<string, string>,
+  accountOffbudget: Map<string, boolean>,
+): boolean {
+  if (tx.payee) {
+    const targetAccountId = transferPayeeTargets.get(tx.payee);
+    if (targetAccountId) {
+      const sourceOff = sourceAccount.offbudget ?? false;
+      const targetOff = accountOffbudget.get(targetAccountId) ?? false;
+      return !sourceOff && !targetOff;
+    }
+  }
+  return Boolean(tx.transfer_id);
 }
 
 /** Fetches and normalizes transactions for a month across all open accounts. */
@@ -150,9 +174,12 @@ async function fetchMonthTransactionDetails(
 ): Promise<TransactionDetail[]> {
   await ensureConnected();
   const { start, end } = monthDateRange(month);
-  const accounts = await api.getAccounts();
-  const { payeeMap, categoryMap } = await getLookupMaps();
+  const accounts = await api.getAccounts() as AccountEntity[];
+  const { payeeMap, categoryMap, transferPayeeTargets } = await getLookupMaps();
   const accountMap = new Map(accounts.map(a => [a.id, a.name]));
+  const accountOffbudget = new Map(
+    accounts.map(a => [a.id, a.offbudget ?? false]),
+  );
 
   const items: TransactionDetail[] = [];
 
@@ -181,7 +208,12 @@ async function fetchMonthTransactionDetails(
         accountName: accountMap.get(tx.account) ?? 'Unknown account',
         accountId: account.id,
         payeeId: tx.payee ?? null,
-        isTransfer: Boolean(tx.transfer_id),
+        isTransfer: isNonCategorizableTransfer(
+          tx,
+          account,
+          transferPayeeTargets,
+          accountOffbudget,
+        ),
       });
     }
   }
@@ -307,8 +339,8 @@ async function aggregateSpendingByCategory(month: string) {
       .map(c => c.name),
   );
 
-  const txs = await fetchMonthTransactions(month);
-  const expenseTxs = txs.filter(tx => tx.amount < 0);
+  const txs = await fetchMonthTransactionDetails(month);
+  const expenseTxs = txs.filter(tx => tx.amount < 0 && !tx.isTransfer);
 
   const byCategory = new Map<string, number>();
   for (const tx of expenseTxs) {

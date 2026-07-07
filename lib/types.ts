@@ -103,7 +103,14 @@ export type AccountItem = {
 
 export type AccountsSummary = {
   accounts: AccountItem[];
+  /** Sum of all open account balances (includes off-budget). */
+  netWorth: number;
+  /** Sum of on-budget account balances only. */
   totalBalance: number;
+  /** Sum of positive account balances. */
+  cash: number;
+  /** Sum of negative account balances as a positive amount owed. */
+  debt: number;
 };
 
 export type TransactionItem = {
@@ -113,6 +120,8 @@ export type TransactionItem = {
   amount: number;
   categoryName: string | null;
   accountName: string;
+  /** On-budget transfer — shown as "Transfer" instead of uncategorized. */
+  isTransfer?: boolean;
 };
 
 /** Transaction with account metadata needed for categorization write-back. */

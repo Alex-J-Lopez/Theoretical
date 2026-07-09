@@ -9,7 +9,7 @@ const TABS = [
   { href: '/generative', label: 'Generative' },
 ] as const;
 
-/** Bottom tab navigation between Budget, Advisor, and Generative routes. */
+/** Bottom tab navigation between Budget, Advisor, and Generative (HTML UI) routes. */
 export function AppNav() {
   const pathname = usePathname();
 

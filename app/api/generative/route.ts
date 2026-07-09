@@ -6,14 +6,13 @@ import {
 } from 'ai';
 
 import { generativeSystemPrompt } from '@/lib/generative-prompt';
-import { advisorTools } from '@/lib/advisor-tools';
+import { generativeTools } from '@/lib/generative-tools';
 import { getLemonadeModel } from '@/lib/lemonade';
 
 export const maxDuration = 60;
 
 /**
- * Streams a generative UI response with tool calling.
- * The LLM generates React components that render in a sandboxed iframe.
+ * Streams a generative UI response: read-only tools, then HTML for the sandbox.
  */
 export async function POST(request: Request) {
   try {
@@ -23,11 +22,10 @@ export async function POST(request: Request) {
       model: getLemonadeModel(),
       instructions: generativeSystemPrompt(),
       messages: await convertToModelMessages(messages),
-      tools: advisorTools,
+      tools: generativeTools,
       stopWhen: isStepCount(8),
     });
 
-    // Return a stream of UI messages that includes tool parts and text
     return result.toUIMessageStreamResponse({
       originalMessages: messages,
     });

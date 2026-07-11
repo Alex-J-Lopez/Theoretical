@@ -36,6 +36,10 @@ import type {
   UncategorizedTransactions,
 } from './types';
 
+/** Appended to tool descriptions so the LLM converts money before speaking. */
+const CENTS =
+  ' Money fields in the result are integer cents (not dollars) — divide by 100 before stating any amount (e.g. 296432 → $2,964.32).';
+
 const monthField = {
   month: z
     .string()
@@ -60,14 +64,16 @@ const compareToMonthField = {
 export const advisorTools = {
   getBudgetOverview: tool({
     description:
-      'Get a budget month summary and all expense envelopes with budgeted, spent, and balance amounts.',
+      'Get a budget month summary and all expense envelopes with budgeted, spent, and balance amounts.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }): Promise<BudgetData> => getBudgetForMonth(month),
   }),
 
   getEnvelopeStatus: tool({
     description:
-      'Look up a single expense envelope by category name for a budget month.',
+      'Look up a single expense envelope by category name for a budget month.' +
+      CENTS,
     inputSchema: z.object({
       categoryName: z
         .string()
@@ -82,34 +88,39 @@ export const advisorTools = {
 
   getOverspendingSummary: tool({
     description:
-      'Get all overspent envelopes and total amount over budget for a budget month.',
+      'Get all overspent envelopes and total amount over budget for a budget month.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getOverspendingSummary(month),
   }),
 
   getToBudgetStatus: tool({
     description:
-      'Get how much money is left to budget (zero-based budgeting to-budget amount) for a budget month.',
+      'Get how much money is left to budget (zero-based budgeting to-budget amount) for a budget month.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getToBudgetStatus(month),
   }),
 
   getBudgetHealth: tool({
     description:
-      'Get an overall budget health assessment with status (healthy, warning, critical) and verdict for a budget month.',
+      'Get an overall budget health assessment with status (healthy, warning, critical) and verdict for a budget month.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getBudgetHealth(month),
   }),
 
   getEnvelopeProgress: tool({
     description:
-      'Get spending progress (percent of budget used) for all expense envelopes in a budget month.',
+      'Get spending progress (percent of budget used) for all expense envelopes in a budget month.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getEnvelopeProgress(month),
   }),
 
   compareEnvelopes: tool({
-    description: 'Compare two expense envelopes side by side for a budget month.',
+    description:
+      'Compare two expense envelopes side by side for a budget month.' + CENTS,
     inputSchema: z.object({
       categoryA: z.string().describe('First category name'),
       categoryB: z.string().describe('Second category name'),
@@ -121,7 +132,8 @@ export const advisorTools = {
 
   getSpendingPace: tool({
     description:
-      'Check if spending pace for a category is on track relative to the day of the month.',
+      'Check if spending pace for a category is on track relative to the day of the month.' +
+      CENTS,
     inputSchema: z.object({
       categoryName: z.string().describe('Category or envelope name'),
       ...monthField,
@@ -132,7 +144,8 @@ export const advisorTools = {
 
   getTopSpendingCategories: tool({
     description:
-      'Get top spending categories ranked by amount spent in a budget month.',
+      'Get top spending categories ranked by amount spent in a budget month.' +
+      CENTS,
     inputSchema: z.object({
       limit: z
         .number()
@@ -148,13 +161,14 @@ export const advisorTools = {
 
   getAccounts: tool({
     description:
-      'Get all accounts with current balances, plus net worth (all accounts), total balance (on-budget only), cash, and debt.',
+      'Get all accounts with current balances, plus net worth (all accounts), total balance (on-budget only), cash, and debt.' +
+      CENTS,
     inputSchema: z.object({}),
     execute: async () => getAccountsSummary(),
   }),
 
   getRecentTransactions: tool({
-    description: 'Get recent transactions for a budget month.',
+    description: 'Get recent transactions for a budget month.' + CENTS,
     inputSchema: z.object({
       limit: z
         .number()
@@ -169,7 +183,8 @@ export const advisorTools = {
 
   getAccountSummary: tool({
     description:
-      'Get a single account with its balance and recent transactions for a budget month.',
+      'Get a single account with its balance and recent transactions for a budget month.' +
+      CENTS,
     inputSchema: z.object({
       accountName: z.string().describe('Account name or partial match'),
       ...monthField,
@@ -179,7 +194,8 @@ export const advisorTools = {
 
   getCategoryTransactions: tool({
     description:
-      'Get transactions for a specific expense category in a budget month.',
+      'Get transactions for a specific expense category in a budget month.' +
+      CENTS,
     inputSchema: z.object({
       categoryName: z.string().describe('Category or envelope name'),
       ...monthField,
@@ -189,7 +205,7 @@ export const advisorTools = {
   }),
 
   getTopPayees: tool({
-    description: 'Get top payees ranked by spending in a budget month.',
+    description: 'Get top payees ranked by spending in a budget month.' + CENTS,
     inputSchema: z.object({
       limit: z
         .number()
@@ -204,7 +220,8 @@ export const advisorTools = {
 
   getSpendingBreakdown: tool({
     description:
-      'Get a visual spending breakdown by category (top categories plus other) for a budget month.',
+      'Get a visual spending breakdown by category (top categories plus other) for a budget month.' +
+      CENTS,
     inputSchema: z.object({
       limit: z
         .number()
@@ -219,21 +236,23 @@ export const advisorTools = {
 
   getIncomeVsExpenses: tool({
     description:
-      'Compare total income vs total expenses for a budget month.',
+      'Compare total income vs total expenses for a budget month.' + CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getIncomeVsExpenses(month),
   }),
 
   getBudgetUtilization: tool({
     description:
-      'Show how much of the total budget has been spent vs remaining for a budget month.',
+      'Show how much of the total budget has been spent vs remaining for a budget month.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getBudgetUtilization(month),
   }),
 
   compareMonths: tool({
     description:
-      'Compare spending, income, and category changes between two budget months. Defaults to the selected month vs the prior month.',
+      'Compare spending, income, and category changes between two budget months. Defaults to the selected month vs the prior month.' +
+      CENTS,
     inputSchema: z.object({ ...monthField, ...compareToMonthField }),
     execute: async ({ month, compareToMonth }) =>
       compareMonths(month, compareToMonth),
@@ -241,21 +260,24 @@ export const advisorTools = {
 
   getBudgetDigest: tool({
     description:
-      'Get a month-at-a-glance digest with health, overspending, to-budget, top categories, and income vs expenses. Best for "how am I doing?" questions.',
+      'Get a month-at-a-glance digest with health, overspending, to-budget, top categories, and income vs expenses. Best for "how am I doing?" questions.' +
+      CENTS,
     inputSchema: z.object({ ...monthField }),
     execute: async ({ month }) => getBudgetDigest(month),
   }),
 
   previewReallocation: tool({
     description:
-      'Preview moving budget dollars from one envelope to another (read-only, does not apply changes).',
+      'Preview moving budget dollars from one envelope to another (read-only, does not apply changes). Input amountDollars is in dollars; all money fields in the result are integer cents — divide by 100 before stating amounts.',
     inputSchema: z.object({
       fromCategory: z.string().describe('Source envelope name'),
       toCategory: z.string().describe('Destination envelope name'),
       amountDollars: z
         .number()
         .positive()
-        .describe('Dollar amount to move (e.g. 50 for $50)'),
+        .describe(
+          'Amount to move in dollars (not cents), e.g. 50 for $50. Do not pass cents here.',
+        ),
       ...monthField,
     }),
     execute: async ({ fromCategory, toCategory, amountDollars, month }) =>
@@ -264,7 +286,8 @@ export const advisorTools = {
 
   previewCoverOverspending: tool({
     description:
-      'Preview covering an overspent envelope from to-budget (read-only, does not apply changes).',
+      'Preview covering an overspent envelope from to-budget (read-only, does not apply changes).' +
+      CENTS,
     inputSchema: z.object({
       categoryName: z.string().describe('Overspent category name'),
       ...monthField,
@@ -284,7 +307,8 @@ export const advisorTools = {
 
   getUncategorizedTransactions: tool({
     description:
-      'List uncategorized expense transactions for a budget month. Use when starting categorization or when the user asks about uncategorized transactions.',
+      'List uncategorized expense transactions for a budget month. Use when starting categorization or when the user asks about uncategorized transactions.' +
+      CENTS,
     inputSchema: z.object({
       limit: z
         .number()
@@ -300,7 +324,8 @@ export const advisorTools = {
 
   proposeCategorizations: tool({
     description:
-      'Propose categories for uncategorized transactions with confidence levels. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.',
+      'Propose categories for uncategorized transactions with confidence levels. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.' +
+      CENTS,
     inputSchema: z.object({
       limit: z
         .number()

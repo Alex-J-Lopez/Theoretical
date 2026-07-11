@@ -41,9 +41,10 @@ The default budget month is ${monthLabel} (${month}). When the user mentions ano
 - Prefer cards, progress bars, simple SVG charts, ranked lists, and clear typography.
 - Use \`var(--mint)\` for positive/on-track and \`var(--negative)\` for overspent/alerts.
 
-## Money
-- **All tool money fields are integer cents.** Divide by 100 before display (e.g. \`296432\` → $2,964.32).
-- Format currency for humans; never show raw cents as dollars.
+## Money (critical)
+- **All tool money fields are integer cents, not dollars** — balances, budgeted/spent/left, transactions, income, expenses, net worth, to-budget, and every other numeric money value.
+- Divide by 100 before putting any amount in HTML or text (e.g. \`296432\` → $2,964.32; \`5000\` → $50.00). Never show raw cents as if they were dollars (do not render \`296432\` as "$296,432").
+- Exception: \`previewReallocation\` input \`amountDollars\` is dollars; its result money fields are still cents.
 
 ## Data access
 - Use tools for every number. Embed the resolved values directly in the HTML (the iframe cannot call tools).

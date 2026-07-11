@@ -1,21 +1,30 @@
-/** Shared budget and advisor types used by API routes and UI components. */
+/**
+ * Shared budget and advisor types used by API routes and UI components.
+ *
+ * Money convention: unless a field name ends in `Dollars` (tool inputs only),
+ * all monetary numbers from Actual are **integer cents** (e.g. $12.34 → 1234).
+ * Convert with `toAmount` / `formatMoney` before display; LLMs must ÷100 in prose.
+ */
+
+/** Integer cents. */
+export type Cents = number;
 
 export type Envelope = {
   id: string;
   name: string;
   groupId: string;
   groupName: string;
-  budgeted: number;
-  spent: number;
-  balance: number;
+  budgeted: Cents;
+  spent: Cents;
+  balance: Cents;
 };
 
 export type BudgetSummary = {
-  toBudget: number;
-  totalBudgeted: number;
-  totalSpent: number;
-  totalBalance: number;
-  totalIncome: number;
+  toBudget: Cents;
+  totalBudgeted: Cents;
+  totalSpent: Cents;
+  totalBalance: Cents;
+  totalIncome: Cents;
 };
 
 export type BudgetData = {
@@ -31,13 +40,13 @@ export type EnvelopeLookupResult =
 export type OverspendingSummary = {
   month: string;
   count: number;
-  totalOver: number;
+  totalOver: Cents;
   envelopes: Envelope[];
 };
 
 export type ToBudgetStatus = {
   month: string;
-  toBudget: number;
+  toBudget: Cents;
   isZeroBased: boolean;
 };
 
@@ -49,14 +58,14 @@ export type BudgetHealth = {
   verdict: string;
   overspentCount: number;
   percentEnvelopesOver: number;
-  toBudget: number;
+  toBudget: Cents;
 };
 
 export type EnvelopeProgressItem = {
   id: string;
   name: string;
-  budgeted: number;
-  spent: number;
+  budgeted: Cents;
+  spent: Cents;
   percentUsed: number;
 };
 
@@ -84,40 +93,41 @@ export type SpendingPace = {
 export type CategoryRankingItem = {
   rank: number;
   name: string;
-  spent: number;
+  spent: Cents;
   percentOfTotal: number;
 };
 
 export type CategoryRanking = {
   month: string;
-  totalSpent: number;
+  totalSpent: Cents;
   categories: CategoryRankingItem[];
 };
 
 export type AccountItem = {
   id: string;
   name: string;
-  balance: number;
+  balance: Cents;
   offbudget?: boolean;
 };
 
 export type AccountsSummary = {
   accounts: AccountItem[];
-  /** Sum of all open account balances (includes off-budget). */
-  netWorth: number;
-  /** Sum of on-budget account balances only. */
-  totalBalance: number;
-  /** Sum of positive account balances. */
-  cash: number;
-  /** Sum of negative account balances as a positive amount owed. */
-  debt: number;
+  /** Sum of all open account balances (includes off-budget). Integer cents. */
+  netWorth: Cents;
+  /** Sum of on-budget account balances only. Integer cents. */
+  totalBalance: Cents;
+  /** Sum of positive account balances. Integer cents. */
+  cash: Cents;
+  /** Sum of negative account balances as a positive amount owed. Integer cents. */
+  debt: Cents;
 };
 
 export type TransactionItem = {
   id: string;
   date: string;
   payee: string;
-  amount: number;
+  /** Integer cents (negative for expenses). */
+  amount: Cents;
   categoryName: string | null;
   accountName: string;
   /** On-budget transfer — shown as "Transfer" instead of uncategorized. */
@@ -142,7 +152,8 @@ export type TransactionCategorizationProposal = {
   accountId: string;
   accountName: string;
   payee: string;
-  amount: number;
+  /** Integer cents. */
+  amount: Cents;
   date: string;
   suggestedCategoryId: string | null;
   suggestedCategoryName: string | null;
@@ -197,7 +208,7 @@ export type CategoryTransactions = {
 export type PayeeRankingItem = {
   rank: number;
   payee: string;
-  spent: number;
+  spent: Cents;
   transactionCount: number;
 };
 
@@ -208,28 +219,28 @@ export type PayeeLeaderboard = {
 
 export type SpendingBreakdownSegment = {
   name: string;
-  spent: number;
+  spent: Cents;
   percent: number;
 };
 
 export type SpendingBreakdown = {
   month: string;
-  totalSpent: number;
+  totalSpent: Cents;
   segments: SpendingBreakdownSegment[];
 };
 
 export type IncomeVsExpenses = {
   month: string;
-  income: number;
-  expenses: number;
-  net: number;
+  income: Cents;
+  expenses: Cents;
+  net: Cents;
 };
 
 export type BudgetUtilization = {
   month: string;
-  budgeted: number;
-  spent: number;
-  remaining: number;
+  budgeted: Cents;
+  spent: Cents;
+  remaining: Cents;
   percentSpent: number;
 };
 
@@ -237,18 +248,19 @@ export type ReallocationPreview = {
   month: string;
   fromEnvelope: Envelope;
   toEnvelope: Envelope;
-  amount: number;
-  fromAfter: { budgeted: number; balance: number };
-  toAfter: { budgeted: number; balance: number };
+  /** Integer cents moved (converted from amountDollars input). */
+  amount: Cents;
+  fromAfter: { budgeted: Cents; balance: Cents };
+  toAfter: { budgeted: Cents; balance: Cents };
 };
 
 export type CoverOverspendingPreview = {
   month: string;
   envelope: Envelope;
-  amountNeeded: number;
-  toBudget: number;
+  amountNeeded: Cents;
+  toBudget: Cents;
   canCover: boolean;
-  toBudgetAfter: number;
+  toBudgetAfter: Cents;
 };
 
 export type CategorizationConfidence = 'high' | 'medium' | 'low' | 'none';
@@ -262,16 +274,16 @@ export type CategorizationSuggestion = {
 };
 
 export type MonthComparisonMetric = {
-  valueA: number;
-  valueB: number;
-  delta: number;
+  valueA: Cents;
+  valueB: Cents;
+  delta: Cents;
 };
 
 export type CategoryMonthChange = {
   name: string;
-  spentA: number;
-  spentB: number;
-  delta: number;
+  spentA: Cents;
+  spentB: Cents;
+  delta: Cents;
   percentChange: number | null;
 };
 
@@ -290,7 +302,7 @@ export type BudgetDigest = {
   health: BudgetHealth;
   overspending: {
     count: number;
-    totalOver: number;
+    totalOver: Cents;
     topEnvelopes: Pick<Envelope, 'id' | 'name' | 'balance'>[];
   };
   toBudget: ToBudgetStatus;

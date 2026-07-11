@@ -131,6 +131,8 @@ In `lib/lemonade.ts`, use `lemonade.chat(model)` — **not** `lemonade(model)`. 
 
 Actual returns **integer cents**. Use `lib/money.ts` (`formatMoney`, `toAmount`) for display. Do not import `@actual-app/api` utils in client code.
 
+LLM system prompts (`lib/advisor-prompt.ts`, `lib/generative-prompt.ts`) and tool descriptions (`lib/advisor-tools.ts`) must keep stating that tool money is cents and must be ÷100 before speaking or embedding in HTML. `previewReallocation`’s **input** `amountDollars` is dollars; its **outputs** remain cents.
+
 ## Directory layout
 
 ```

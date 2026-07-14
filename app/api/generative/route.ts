@@ -1,7 +1,9 @@
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
   isStepCount,
   streamText,
+  toUIMessageStream,
   type UIMessage,
 } from 'ai';
 
@@ -26,8 +28,11 @@ export async function POST(request: Request) {
       stopWhen: isStepCount(8),
     });
 
-    return result.toUIMessageStreamResponse({
-      originalMessages: messages,
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({
+        stream: result.stream,
+        originalMessages: messages,
+      }),
     });
   } catch (err) {
     const message =

@@ -1,7 +1,9 @@
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
   isStepCount,
   streamText,
+  toUIMessageStream,
   type UIMessage,
 } from 'ai';
 
@@ -9,7 +11,7 @@ import { advisorSystemPrompt } from '@/lib/advisor-prompt';
 import { advisorTools } from '@/lib/advisor-tools';
 import { getLemonadeModel } from '@/lib/lemonade';
 
-export const maxDuration = 60;
+export const maxDuration = 240;
 
 /**
  * Streams an advisor chat response with tool calling and generative UI parts.
@@ -23,11 +25,14 @@ export async function POST(request: Request) {
       instructions: advisorSystemPrompt(),
       messages: await convertToModelMessages(messages),
       tools: advisorTools,
-      stopWhen: isStepCount(8),
+      stopWhen: isStepCount(25),
     });
 
-    return result.toUIMessageStreamResponse({
-      originalMessages: messages,
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({
+        stream: result.stream,
+        originalMessages: messages,
+      }),
     });
   } catch (err) {
     const message =

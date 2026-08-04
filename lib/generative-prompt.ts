@@ -48,9 +48,9 @@ The default budget month is ${monthLabel} (${month}). When the user mentions ano
 
 ## Data access
 - Use tools for every number. Embed the resolved values directly in the HTML (the iframe cannot call tools).
-- Available tools: getBudgetOverview, getEnvelopeStatus, getOverspendingSummary, getToBudgetStatus, getBudgetHealth, getEnvelopeProgress, compareEnvelopes, getSpendingPace, getTopSpendingCategories, getAccounts, getRecentTransactions, getAccountSummary, getCategoryTransactions, getTopPayees, getSpendingBreakdown, getIncomeVsExpenses, getBudgetUtilization, compareMonths, getBudgetDigest, previewReallocation, previewCoverOverspending, suggestCategory, getUncategorizedTransactions, proposeCategorizations.
+- Available tools: getBudgetOverview, getEnvelopeStatus, getOverspendingSummary, getToBudgetStatus, getBudgetHealth, getEnvelopeProgress, compareEnvelopes, getSpendingPace, getTopSpendingCategories, getAccounts, getRecentTransactions, getAccountSummary, getCategoryTransactions, getTopPayees, getSpendingBreakdown, getIncomeVsExpenses, getBudgetUtilization, compareMonths, getBudgetDigest, previewReallocation, previewCoverOverspending, suggestCategory, getUncategorizedTransactions, proposeCategorizations, getDebtProfiles, proposeDebtProfile, previewExtraDebtPayment, compareDebtStrategies.
 - Prefer getBudgetDigest for broad "how am I doing?" questions.
-- Preview tools are read-only dry-runs — never claim changes were applied.
+- Preview / propose tools render confirm UI in the advisor; in this tab treat them as read-only data and never claim changes were applied.
 - Do not call applyCategorizations (writes are disabled in this tab).
 
 ## Security

@@ -309,3 +309,115 @@ export type BudgetDigest = {
   topCategories: CategoryRankingItem[];
   incomeVsExpenses: IncomeVsExpenses;
 };
+
+/** Installment loan or revolving credit — stored in Theoretical, not Actual. */
+export type DebtKind = 'installment' | 'revolving';
+
+/** User-provided terms for an off-budget debt account. */
+export type DebtProfile = {
+  accountId: string;
+  accountName: string;
+  kind: DebtKind;
+  aprPercent: number;
+  plannedPaymentCents: Cents;
+  paymentCategoryId: string;
+  paymentCategoryName: string;
+  /** Optional remaining months (installment); unused by the payoff engine. */
+  remainingTermMonths?: number;
+  updatedAt: string;
+};
+
+export type DebtProfilesFile = {
+  version: 1;
+  profiles: Record<string, DebtProfile>;
+};
+
+export type DebtProfileProposal = {
+  accountId: string;
+  accountName: string;
+  kind: DebtKind;
+  aprPercent: number;
+  plannedPaymentCents: Cents;
+  paymentCategoryId: string;
+  paymentCategoryName: string;
+  remainingTermMonths?: number;
+  currentBalanceCents: Cents;
+  assumptions: string[];
+};
+
+export type DebtProfileStatus = {
+  accountId: string;
+  accountName: string;
+  balanceCents: Cents;
+  complete: boolean;
+  missingFields: string[];
+  profile: DebtProfile | null;
+};
+
+export type DebtProfilesSummary = {
+  debts: DebtProfileStatus[];
+};
+
+export type DebtPayoffChartPoint = {
+  /** Calendar month YYYY-MM for this point. */
+  month: string;
+  monthOffset: number;
+  baselineBalanceCents: Cents;
+  withExtraBalanceCents: Cents;
+};
+
+export type ExtraDebtPaymentPreview = {
+  accountId: string;
+  accountName: string;
+  kind: DebtKind;
+  currentBalanceCents: Cents;
+  plannedPaymentCents: Cents;
+  extraPaymentCents: Cents;
+  baseline: {
+    months: number;
+    totalInterestCents: Cents;
+    payoffImpossible: boolean;
+  };
+  withExtra: {
+    months: number;
+    totalInterestCents: Cents;
+    payoffImpossible: boolean;
+  };
+  monthsSaved: number | null;
+  interestSavedCents: Cents | null;
+  /** Aligned balance series for before/after chart (empty if either path impossible). */
+  chartPoints: DebtPayoffChartPoint[];
+  assumptions: string[];
+};
+
+export type DebtStrategyRow = {
+  strategy: 'current' | 'avalanche' | 'snowball';
+  monthsToDebtFree: number;
+  totalInterestCents: Cents;
+  order: Array<{ id: string; name: string }>;
+  payoffImpossible: boolean;
+};
+
+export type DebtStrategyComparison = {
+  extraPaymentCents: Cents;
+  strategies: DebtStrategyRow[];
+  assumptions: string[];
+};
+
+export type DebtProfileNeededError = {
+  error: string;
+  needsProfile: true;
+  accountName?: string;
+  missingFields?: string[];
+};
+
+export type BudgetApplyResult = {
+  ok: true;
+  month: string;
+  message: string;
+  fromBudgeted?: Cents;
+  toBudgeted?: Cents;
+  amountApplied?: Cents;
+  toBudgetAfter?: Cents;
+  plannedPaymentBumped?: boolean;
+};

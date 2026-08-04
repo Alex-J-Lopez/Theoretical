@@ -34,6 +34,8 @@ Checklist for moving Theoretical beyond the current product. Items marked done r
 - [x] Transaction categorization: `proposeCategorizations` / `applyCategorizations` + review UI + `/api/transactions/categorize`
 - [x] Uncategorized sync notification banner → advisor categorization flow
 - [x] Dry-run previews: `previewReallocation`, `previewCoverOverspending`
+- [x] Confirm-card apply for reallocation / cover (`setBudgetAmount` via `/api/budget/reallocate`, `/api/budget/cover`)
+- [x] Debt profiles + payoff tools (`proposeDebtProfile`, `previewExtraDebtPayment`, `compareDebtStrategies`)
 - [x] Prompt/tool guardrails for cents, previews, and categorization confirmation
 
 ---
@@ -82,8 +84,8 @@ Checklist for moving Theoretical beyond the current product. Items marked done r
 
 ## Phase 3 — Write actions (high risk)
 
-- [ ] `setBudgetAmount` tool with **dry-run** + user confirmation in chat (same pattern as categorization)
-- [ ] Apply cover / reallocation after preview confirmation (today previews are read-only)
+- [x] Apply cover / reallocation after preview confirmation (confirm cards + `setBudgetAmount`)
+- [ ] Generic `setBudgetAmount` tool in chat (optional; UI apply covers reallocation/cover today)
 - [ ] No silent mutations — always show what will change
 - [ ] Keep prompt + tool description guardrails in sync with new writes
 

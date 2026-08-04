@@ -1,3 +1,7 @@
+'use client';
+
+import { useState } from 'react';
+
 import { formatMoney } from '@/lib/money';
 import type {
   CategorizationSuggestion,
@@ -5,17 +9,59 @@ import type {
   ReallocationPreview,
 } from '@/lib/types';
 
-/** Read-only preview of moving budget between envelopes. */
+import type { CategorizationReviewCallbacks } from './CategorizationWidgets';
+
+type ApplyState = 'idle' | 'applying' | 'done' | 'cancelled' | 'error';
+
+/** Preview + confirm for moving budget between envelopes. */
 export function ReallocationPreviewCard({
   data,
+  callbacks,
 }: {
   data: ReallocationPreview;
+  callbacks?: CategorizationReviewCallbacks;
 }) {
+  const [state, setState] = useState<ApplyState>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [bumped, setBumped] = useState(false);
+
+  async function confirm() {
+    setState('applying');
+    setError(null);
+    try {
+      const response = await fetch('/api/budget/reallocate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromCategoryId: data.fromEnvelope.id,
+          toCategoryId: data.toEnvelope.id,
+          amountCents: data.amount,
+          month: data.month,
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        plannedPaymentBumped?: boolean;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error ?? 'Failed to apply reallocation');
+      }
+      setBumped(Boolean(payload.plannedPaymentBumped));
+      setState('done');
+      callbacks?.onSendMessage(
+        `I confirmed moving ${formatMoney(data.amount)} from ${data.fromEnvelope.name} to ${data.toEnvelope.name}.`,
+      );
+    } catch (err) {
+      setState('error');
+      setError(err instanceof Error ? err.message : 'Apply failed');
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-xl border border-border bg-card px-4 py-3">
         <p className="text-xs font-medium uppercase tracking-wide text-muted">
-          Preview · not applied
+          {state === 'done' ? 'Applied' : 'Preview · confirm to apply'}
         </p>
         <p className="mt-2 text-sm font-medium text-foreground">
           Move {formatMoney(data.amount)} from{' '}
@@ -45,16 +91,56 @@ export function ReallocationPreviewCard({
           </p>
         </div>
       </div>
+      {state === 'done' && bumped ? (
+        <p className="text-xs text-mint">
+          Updated stored debt planned payment for this envelope.
+        </p>
+      ) : null}
+      {error ? <p className="text-xs text-negative">{error}</p> : null}
+      {state === 'cancelled' ? (
+        <p className="text-xs text-muted">Cancelled — no changes applied.</p>
+      ) : null}
+      {state === 'idle' || state === 'error' ? (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void confirm()}
+            className="rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Confirm
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setState('cancelled');
+              callbacks?.onSendMessage(
+                `I cancelled the reallocation of ${formatMoney(data.amount)} from ${data.fromEnvelope.name} to ${data.toEnvelope.name}.`,
+              );
+            }}
+            className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : null}
+      {state === 'applying' ? (
+        <p className="text-xs text-muted">Applying…</p>
+      ) : null}
     </div>
   );
 }
 
-/** Read-only preview of covering overspending from to-budget. */
+/** Preview + confirm for covering overspending from to-budget. */
 export function CoverOverspendingPreviewCard({
   data,
+  callbacks,
 }: {
   data: CoverOverspendingPreview;
+  callbacks?: CategorizationReviewCallbacks;
 }) {
+  const [state, setState] = useState<ApplyState>('idle');
+  const [error, setError] = useState<string | null>(null);
+
   if (data.amountNeeded === 0) {
     return (
       <div className="rounded-xl border border-mint/30 bg-mint/10 px-4 py-3">
@@ -65,11 +151,37 @@ export function CoverOverspendingPreviewCard({
     );
   }
 
+  async function confirm() {
+    setState('applying');
+    setError(null);
+    try {
+      const response = await fetch('/api/budget/cover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categoryId: data.envelope.id,
+          month: data.month,
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? 'Failed to apply cover');
+      }
+      setState('done');
+      callbacks?.onSendMessage(
+        `I confirmed covering ${formatMoney(data.amountNeeded)} overspending in ${data.envelope.name}.`,
+      );
+    } catch (err) {
+      setState('error');
+      setError(err instanceof Error ? err.message : 'Apply failed');
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-xl border border-border bg-card px-4 py-3">
         <p className="text-xs font-medium uppercase tracking-wide text-muted">
-          Preview · not applied
+          {state === 'done' ? 'Applied' : 'Preview · confirm to apply'}
         </p>
         <p className="mt-2 text-sm text-foreground">
           Cover {formatMoney(data.amountNeeded)} overspending in{' '}
@@ -91,6 +203,36 @@ export function CoverOverspendingPreviewCard({
           {formatMoney(data.toBudgetAfter)} after
         </p>
       </div>
+      {error ? <p className="text-xs text-negative">{error}</p> : null}
+      {state === 'cancelled' ? (
+        <p className="text-xs text-muted">Cancelled — no changes applied.</p>
+      ) : null}
+      {data.canCover && (state === 'idle' || state === 'error') ? (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void confirm()}
+            className="rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white"
+          >
+            Confirm
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setState('cancelled');
+              callbacks?.onSendMessage(
+                `I cancelled covering overspending in ${data.envelope.name}.`,
+              );
+            }}
+            className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : null}
+      {state === 'applying' ? (
+        <p className="text-xs text-muted">Applying…</p>
+      ) : null}
     </div>
   );
 }

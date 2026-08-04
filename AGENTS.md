@@ -23,7 +23,9 @@ Human-oriented setup docs: [README.md](./README.md). Env reference: [.env.exampl
 
 **Implemented:** budget page, advisor chat with tool calling + generative UI, Budget/Advisor nav.
 
-**Not implemented yet:** accounts/vault, insights, full Figma bottom nav, write tools (`setBudgetAmount`), MCP server, auth/multi-user, conversation persistence.
+**Not implemented yet:** accounts/vault page, insights page, full Figma bottom nav, generic chat `setBudgetAmount` tool, MCP server, auth/multi-user, conversation persistence (tool parts).
+
+**Implemented writes:** categorization apply; reallocation/cover confirm-card apply; Theoretical debt profiles + payoff simulation tools.
 
 ## Stack
 
@@ -188,12 +190,17 @@ Path alias: `@/*` → project root.
 
 ## Advisor tools (current)
 
+Broad read surface (~25+ tools) plus debt and write helpers. Key additions:
+
 | Tool | Purpose |
 |------|---------|
 | `getBudgetOverview` | Month summary + all expense envelopes |
 | `getEnvelopeStatus` | Lookup by category name (fuzzy match + suggestions) |
+| `previewReallocation` / `previewCoverOverspending` | Dry-run; Confirm in UI applies via `/api/budget/*` |
+| `getDebtProfiles` / `proposeDebtProfile` | Off-budget debts + confirm-card profile save |
+| `previewExtraDebtPayment` / `compareDebtStrategies` | Payoff months/interest (revolving assumes no new charges) |
 
-Both call `getCurrentMonthBudget()`. Tool UI part types: `tool-getBudgetOverview`, `tool-getEnvelopeStatus` with states `input-available`, `output-available`, `output-error`.
+Domain logic: `lib/advisor-data.ts`, `lib/debt-advisor.ts`, `lib/debt-math.ts`. Profiles: `.data/theoretical/debt-profiles.json`.
 
 ## Environment variables
 

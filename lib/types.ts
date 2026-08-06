@@ -103,11 +103,29 @@ export type CategoryRanking = {
   categories: CategoryRankingItem[];
 };
 
+/** Actual account type strings (informational; does not change behavior). */
+export type AccountType =
+  | 'checking'
+  | 'savings'
+  | 'credit'
+  | 'investment'
+  | 'mortgage'
+  | 'debt'
+  | 'other';
+
 export type AccountItem = {
   id: string;
   name: string;
+  /** Ledger balance from Actual. Integer cents. */
   balance: Cents;
   offbudget?: boolean;
+  /** Account type from Actual, when set. */
+  type?: AccountType;
+  /**
+   * Bank-sync / manually reported balance from Actual (`balance_current`).
+   * Integer cents when present; omitted when Actual has null.
+   */
+  balanceCurrent?: Cents;
 };
 
 export type AccountsSummary = {

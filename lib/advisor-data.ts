@@ -5,6 +5,7 @@ import { resolveMonth, shiftMonth } from './month';
 import type {
   AccountDetail,
   AccountItem,
+  AccountType,
   AccountsSummary,
   BudgetDigest,
   BudgetHealth,
@@ -37,7 +38,14 @@ import type {
 } from './types';
 
 type PayeeEntity = { id: string; name: string; transfer_acct?: string };
-type AccountEntity = { id: string; name: string; offbudget?: boolean; closed?: boolean };
+type AccountEntity = {
+  id: string;
+  name: string;
+  offbudget?: boolean;
+  closed?: boolean;
+  type?: string;
+  balance_current?: number | null;
+};
 type CategoryEntity = {
   id: string;
   name: string;
@@ -522,19 +530,44 @@ export async function getTopSpendingCategories(
   };
 }
 
+/** Narrows Actual account type strings to the known AccountType union. */
+function isAccountType(value: string | undefined): value is AccountType {
+  return (
+    value === 'checking' ||
+    value === 'savings' ||
+    value === 'credit' ||
+    value === 'investment' ||
+    value === 'mortgage' ||
+    value === 'debt' ||
+    value === 'other'
+  );
+}
+
 /** Returns all accounts with current balances. */
 export async function getAccountsSummary(): Promise<AccountsSummary> {
   await ensureConnected();
-  const accounts = await api.getAccounts();
+  const accounts = (await api.getAccounts()) as AccountEntity[];
   const open = accounts.filter(a => !a.closed);
 
   const withBalances: AccountItem[] = await Promise.all(
-    open.map(async account => ({
-      id: account.id,
-      name: account.name,
-      balance: await api.getAccountBalance(account.id),
-      offbudget: account.offbudget,
-    })),
+    open.map(async account => {
+      const item: AccountItem = {
+        id: account.id,
+        name: account.name,
+        balance: await api.getAccountBalance(account.id),
+        offbudget: account.offbudget,
+      };
+      if (isAccountType(account.type)) {
+        item.type = account.type;
+      }
+      if (
+        typeof account.balance_current === 'number' &&
+        Number.isFinite(account.balance_current)
+      ) {
+        item.balanceCurrent = account.balance_current;
+      }
+      return item;
+    }),
   );
 
   const netWorth = withBalances.reduce((sum, a) => sum + a.balance, 0);

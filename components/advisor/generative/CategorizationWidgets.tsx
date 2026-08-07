@@ -200,14 +200,9 @@ function CategorizationRow({
 /**
  * Interactive review card for LLM-reviewed categorization proposals.
  * Confirm applies via API; Reject re-asks the LLM in place with exclusions.
+ * Does not message the advisor — the user can chat when ready.
  */
-export function CategorizationReviewCard({
-  data,
-  callbacks,
-}: {
-  data: CategorizationBatch;
-  callbacks?: CategorizationReviewCallbacks;
-}) {
+export function CategorizationReviewCard({ data }: { data: CategorizationBatch }) {
   const [proposals, setProposals] = useState(data.proposals);
   const [rowStates, setRowStates] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(
@@ -230,7 +225,7 @@ export function CategorizationReviewCard({
     [],
   );
 
-  /** Writes one approved categorization and notifies the advisor chat. */
+  /** Writes one approved categorization without messaging the advisor. */
   const confirmProposal = useCallback(
     async (proposal: TransactionCategorizationProposal) => {
       if (!proposal.suggestedCategoryId) {
@@ -247,9 +242,6 @@ export function CategorizationReviewCard({
           },
         ]);
         updateRow(proposal.transactionId, { status: 'confirmed' });
-        callbacks?.onSendMessage(
-          `I confirmed categorizing "${proposal.payee}" (${proposal.date}) as ${proposal.suggestedCategoryName}.`,
-        );
       } catch (err) {
         updateRow(proposal.transactionId, {
           status: 'error',
@@ -257,12 +249,12 @@ export function CategorizationReviewCard({
         });
       }
     },
-    [callbacks, updateRow],
+    [updateRow],
   );
 
   /**
-   * Rejects the current suggestion, re-runs LLM review with exclusions,
-   * and updates the row in place (chat nudge only when no alternative remains).
+   * Rejects the current suggestion and re-runs LLM review with exclusions,
+   * updating the row in place without messaging the advisor.
    */
   const rejectProposal = useCallback(
     async (proposal: TransactionCategorizationProposal) => {
@@ -289,24 +281,15 @@ export function CategorizationReviewCard({
           status: 'pending',
           excludeCategories,
         });
-
-        if (next.needsUserInput || !next.suggestedCategoryId) {
-          callbacks?.onSendMessage(
-            `I rejected "${prior ?? 'none'}" for "${proposal.payee}" on ${proposal.date} (${formatMoney(proposal.amount)}), and AI could not find another category. Please ask me for context or suggest one.`,
-          );
-        }
       } catch (err) {
         updateRow(proposal.transactionId, {
           status: 'error',
           error: err instanceof Error ? err.message : 'Re-suggest failed',
           excludeCategories,
         });
-        callbacks?.onSendMessage(
-          `I reject the suggested category "${prior ?? 'none'}" for "${proposal.payee}" on ${proposal.date} (${formatMoney(proposal.amount)}). Please ask me for more context or suggest a different category.`,
-        );
       }
     },
-    [callbacks, rowStates, updateRow],
+    [rowStates, updateRow],
   );
 
   /** Batch-applies pending history-sourced high-confidence proposals. */
@@ -353,13 +336,6 @@ export function CategorizationReviewCard({
           updateRow(proposal.transactionId, { status: 'confirmed' });
         }
       }
-
-      const applied = eligible.length - failedIds.size;
-      if (applied > 0) {
-        callbacks?.onSendMessage(
-          `I confirmed ${applied} high-confidence categorization${applied === 1 ? '' : 's'}.`,
-        );
-      }
     } catch (err) {
       for (const proposal of eligible) {
         updateRow(proposal.transactionId, {
@@ -370,7 +346,7 @@ export function CategorizationReviewCard({
     } finally {
       setBatchApplying(false);
     }
-  }, [callbacks, proposals, rowStates, updateRow]);
+  }, [proposals, rowStates, updateRow]);
 
   if (proposals.length === 0) {
     return (

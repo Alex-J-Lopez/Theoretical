@@ -292,7 +292,6 @@ function ToolOutput({
       return (
         <CategorizationReviewCard
           data={output as import('@/lib/types').CategorizationBatch}
-          callbacks={callbacks}
         />
       );
     case 'applyCategorizations':

@@ -165,6 +165,10 @@ export type UncategorizedTransactions = {
   count: number;
 };
 
+export type CategorizationProposalSource = 'history' | 'llm';
+
+export type CategorizationLlmDecision = 'keep' | 'override' | 'none';
+
 export type TransactionCategorizationProposal = {
   transactionId: string;
   accountId: string;
@@ -179,6 +183,30 @@ export type TransactionCategorizationProposal = {
   basedOnTransactions: number;
   needsUserInput: boolean;
   rationale: string;
+  /** Whether the final suggestion came from payee history or the LLM. */
+  source: CategorizationProposalSource;
+  /** LLM review decision for this proposal. */
+  decision: CategorizationLlmDecision;
+  /** History category when the LLM overrode it (for UI transparency). */
+  historyWas: string | null;
+};
+
+/** Request body for reject → LLM re-review. */
+export type CategorizationSuggestRequest = {
+  transactionId: string;
+  accountId: string;
+  accountName: string;
+  payee: string;
+  /** Integer cents. */
+  amount: Cents;
+  date: string;
+  excludeCategories: string[];
+  historySuggestion?: {
+    suggestedCategoryName: string | null;
+    confidence: CategorizationConfidence;
+    basedOnTransactions: number;
+    rationale: string;
+  };
 };
 
 export type CategorizationBatch = {

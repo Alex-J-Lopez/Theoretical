@@ -304,7 +304,7 @@ export const advisorTools = {
 
   suggestCategory: tool({
     description:
-      'Suggest a category for a payee based on past transaction history.',
+      'Suggest a category for a payee using past transaction history plus LLM review.',
     inputSchema: z.object({
       payeeName: z.string().describe('Payee or merchant name'),
     }),
@@ -330,7 +330,7 @@ export const advisorTools = {
 
   proposeCategorizations: tool({
     description:
-      'Propose categories for uncategorized transactions with confidence levels. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.' +
+      'Propose categories for uncategorized transactions. Runs payee-history matching then LLM review (keep/override/none) on every proposal. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.' +
       CENTS,
     inputSchema: z.object({
       limit: z

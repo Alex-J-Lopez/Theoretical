@@ -51,6 +51,7 @@ The default budget month is ${monthLabel} (${month}). When the user mentions ano
 - Available tools: getBudgetOverview, getEnvelopeStatus, getOverspendingSummary, getToBudgetStatus, getBudgetHealth, getEnvelopeProgress, compareEnvelopes, getSpendingPace, getTopSpendingCategories, getAccounts, getRecentTransactions, getAccountSummary, getCategoryTransactions, getTopPayees, getSpendingBreakdown, getIncomeVsExpenses, getBudgetUtilization, compareMonths, getBudgetDigest, previewReallocation, previewCoverOverspending, suggestCategory, getUncategorizedTransactions, proposeCategorizations, getDebtProfiles, proposeDebtProfile, previewExtraDebtPayment, compareDebtStrategies.
 - Prefer getBudgetDigest for broad "how am I doing?" questions.
 - Preview / propose tools render confirm UI in the advisor; in this tab treat them as read-only data and never claim changes were applied.
+- proposeCategorizations already runs history matching plus LLM review per transaction; embed those suggestions in HTML if useful, but do not claim they were applied.
 - Do not call applyCategorizations (writes are disabled in this tab).
 
 ## Security

@@ -32,7 +32,6 @@ import type {
   SpendingPace,
   ToBudgetStatus,
   TransactionDetail,
-  TransactionCategorizationProposal,
   TransactionItem,
   UncategorizedTransactions,
 } from './types';
@@ -251,7 +250,7 @@ async function fetchMonthTransactions(
 }
 
 /** Fetches expense transactions across a lookback window for payee history. */
-async function fetchHistoricalExpenseTransactions(
+export async function fetchHistoricalExpenseTransactions(
   month: string,
   lookbackMonths = 6,
 ): Promise<TransactionDetail[]> {
@@ -285,7 +284,7 @@ async function fetchHistoricalExpenseTransactions(
 }
 
 /** Computes category suggestion confidence from historical payee transactions. */
-function computePayeeCategorySuggestion(
+export function computePayeeCategorySuggestion(
   payee: string,
   historicalTxs: TransactionDetail[],
 ): Pick<
@@ -814,18 +813,12 @@ export async function previewCoverOverspending(
   };
 }
 
-/** Suggests a category for a payee based on past transaction history. */
+/** Suggests a category for a payee via history + LLM review graph. */
 export async function suggestCategory(
   payeeName: string,
 ): Promise<CategorizationSuggestion> {
-  const month = resolveMonth();
-  const historical = await fetchHistoricalExpenseTransactions(month);
-  const suggestion = computePayeeCategorySuggestion(payeeName, historical);
-
-  return {
-    payee: payeeName,
-    ...suggestion,
-  };
+  const { suggestCategoryWithGraph } = await import('./categorization-graph');
+  return suggestCategoryWithGraph(payeeName);
 }
 
 /** Returns uncategorized expense transaction IDs for a budget month. */
@@ -857,78 +850,15 @@ export async function getUncategorizedTransactions(
   };
 }
 
-/** Proposes categories for uncategorized transactions with confidence levels. */
+/**
+ * Proposes categories for uncategorized transactions via the history→LLM review graph.
+ */
 export async function proposeCategorizations(
   month?: string,
   limit = 15,
 ): Promise<CategorizationBatch> {
-  const resolvedMonth = resolveMonth(month);
-  const { transactions, count } = await getUncategorizedTransactions(
-    resolvedMonth,
-    limit,
-  );
-
-  if (transactions.length === 0) {
-    return {
-      month: resolvedMonth,
-      proposals: [],
-      summary: { total: 0, highConfidence: 0, needsInput: 0 },
-    };
-  }
-
-  await ensureConnected();
-  const categories = await api.getCategories();
-  const categoryIdByName = new Map(
-    (categories as CategoryEntity[])
-      .filter(c => 'name' in c && c.name)
-      .map(c => [c.name, c.id]),
-  );
-
-  const historical = await fetchHistoricalExpenseTransactions(resolvedMonth);
-  const proposals: TransactionCategorizationProposal[] = [];
-
-  for (const tx of transactions) {
-    const suggestion = computePayeeCategorySuggestion(tx.payee, historical);
-    const suggestedCategoryName = suggestion.suggestedCategory;
-    const suggestedCategoryId = suggestedCategoryName
-      ? (categoryIdByName.get(suggestedCategoryName) ?? null)
-      : null;
-
-    const needsUserInput =
-      suggestion.confidence === 'low' ||
-      suggestion.confidence === 'none' ||
-      !suggestedCategoryId;
-
-    proposals.push({
-      transactionId: tx.id,
-      accountId: tx.accountId,
-      accountName: tx.accountName,
-      payee: tx.payee,
-      amount: tx.amount,
-      date: tx.date,
-      suggestedCategoryId,
-      suggestedCategoryName,
-      confidence: suggestion.confidence,
-      basedOnTransactions: suggestion.basedOnTransactions,
-      needsUserInput,
-      rationale: suggestion.message,
-    });
-  }
-
-  const highConfidence = proposals.filter(
-    p => p.confidence === 'high' && p.suggestedCategoryId,
-  ).length;
-  const needsInput = proposals.filter(p => p.needsUserInput).length;
-
-  return {
-    month: resolvedMonth,
-    proposals,
-    summary: {
-      total: count,
-      highConfidence,
-      needsInput,
-    },
-  };
+  const { runCategorizationGraph } = await import('./categorization-graph');
+  return runCategorizationGraph(month, limit);
 }
 
 /** Builds a comparison metric between two numeric values. */

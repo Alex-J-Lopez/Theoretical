@@ -10,11 +10,17 @@ import type {
   UncategorizedTransactions,
 } from '@/lib/types';
 
-type RowStatus = 'pending' | 'applying' | 'confirmed' | 'rejected' | 'error';
+type RowStatus =
+  | 'pending'
+  | 'applying'
+  | 'confirmed'
+  | 'reguessing'
+  | 'error';
 
 type RowState = {
   status: RowStatus;
   error?: string;
+  excludeCategories: string[];
 };
 
 export type CategorizationReviewCallbacks = {
@@ -28,7 +34,9 @@ const confidenceStyles = {
   none: 'bg-border/50 text-muted',
 };
 
-/** Applies approved categorizations via the server API. */
+/**
+ * Applies approved categorizations via POST /api/transactions/categorize.
+ */
 async function applyItems(
   items: Array<{ transactionId: string; categoryId: string }>,
 ) {
@@ -51,7 +59,43 @@ async function applyItems(
   return payload;
 }
 
-/** Single transaction row with confirm/reject actions. */
+/**
+ * Calls POST /api/transactions/suggest-category to re-run LLM review with exclusions.
+ */
+async function suggestCategoryAgain(
+  proposal: TransactionCategorizationProposal,
+  excludeCategories: string[],
+): Promise<TransactionCategorizationProposal> {
+  const response = await fetch('/api/transactions/suggest-category', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      transactionId: proposal.transactionId,
+      accountId: proposal.accountId,
+      accountName: proposal.accountName,
+      payee: proposal.payee,
+      amount: proposal.amount,
+      date: proposal.date,
+      excludeCategories,
+    }),
+  });
+
+  const payload = (await response.json()) as
+    | TransactionCategorizationProposal
+    | { error?: string };
+
+  if (!response.ok || !('transactionId' in payload)) {
+    throw new Error(
+      ('error' in payload && payload.error) || 'Failed to re-suggest category',
+    );
+  }
+
+  return payload;
+}
+
+/**
+ * Renders one categorization proposal with confidence/source badges and actions.
+ */
 function CategorizationRow({
   proposal,
   rowState,
@@ -90,12 +134,18 @@ function CategorizationRow({
         >
           {proposal.confidence}
         </span>
+        <span className="rounded-full bg-border/40 px-2.5 py-0.5 text-xs font-medium text-muted">
+          {proposal.source === 'llm' ? 'AI' : 'history'}
+        </span>
         {proposal.suggestedCategoryName ? (
           <span className="rounded-lg bg-mint/10 px-2.5 py-0.5 text-xs font-medium text-mint">
             {proposal.suggestedCategoryName}
           </span>
         ) : (
           <span className="text-xs text-muted">No suggestion</span>
+        )}
+        {proposal.historyWas && proposal.source === 'llm' && (
+          <span className="text-xs text-muted">was {proposal.historyWas}</span>
         )}
         {proposal.needsUserInput && (
           <span className="text-xs text-amber-700">Needs your input</span>
@@ -107,10 +157,8 @@ function CategorizationRow({
       {rowState.status === 'confirmed' && (
         <p className="mt-2 text-xs font-medium text-mint">Confirmed</p>
       )}
-      {rowState.status === 'rejected' && (
-        <p className="mt-2 text-xs font-medium text-muted">
-          Rejected — advisor will recategorize
-        </p>
+      {rowState.status === 'reguessing' && (
+        <p className="mt-2 text-xs text-muted">Asking AI for another category…</p>
       )}
       {rowState.status === 'applying' && (
         <p className="mt-2 text-xs text-muted">Applying…</p>
@@ -149,7 +197,10 @@ function CategorizationRow({
   );
 }
 
-/** Interactive review card for batch transaction categorization proposals. */
+/**
+ * Interactive review card for LLM-reviewed categorization proposals.
+ * Confirm applies via API; Reject re-asks the LLM in place with exclusions.
+ */
 export function CategorizationReviewCard({
   data,
   callbacks,
@@ -157,16 +208,18 @@ export function CategorizationReviewCard({
   data: CategorizationBatch;
   callbacks?: CategorizationReviewCallbacks;
 }) {
+  const [proposals, setProposals] = useState(data.proposals);
   const [rowStates, setRowStates] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(
       data.proposals.map(proposal => [
         proposal.transactionId,
-        { status: 'pending' as const },
+        { status: 'pending' as const, excludeCategories: [] },
       ]),
     ),
   );
   const [batchApplying, setBatchApplying] = useState(false);
 
+  /** Patches per-row apply/reguess status without resetting other rows. */
   const updateRow = useCallback(
     (transactionId: string, patch: Partial<RowState>) => {
       setRowStates(prev => ({
@@ -177,6 +230,7 @@ export function CategorizationReviewCard({
     [],
   );
 
+  /** Writes one approved categorization and notifies the advisor chat. */
   const confirmProposal = useCallback(
     async (proposal: TransactionCategorizationProposal) => {
       if (!proposal.suggestedCategoryId) {
@@ -206,19 +260,60 @@ export function CategorizationReviewCard({
     [callbacks, updateRow],
   );
 
+  /**
+   * Rejects the current suggestion, re-runs LLM review with exclusions,
+   * and updates the row in place (chat nudge only when no alternative remains).
+   */
   const rejectProposal = useCallback(
-    (proposal: TransactionCategorizationProposal) => {
-      updateRow(proposal.transactionId, { status: 'rejected' });
-      callbacks?.onSendMessage(
-        `I reject the suggested category "${proposal.suggestedCategoryName ?? 'none'}" for "${proposal.payee}" on ${proposal.date} (${formatMoney(proposal.amount)}). Please ask me for more context or suggest a different category.`,
-      );
+    async (proposal: TransactionCategorizationProposal) => {
+      const prior = proposal.suggestedCategoryName;
+      const existing =
+        rowStates[proposal.transactionId]?.excludeCategories ?? [];
+      const excludeCategories = prior
+        ? [...new Set([...existing, prior])]
+        : existing;
+
+      updateRow(proposal.transactionId, {
+        status: 'reguessing',
+        excludeCategories,
+      });
+
+      try {
+        const next = await suggestCategoryAgain(proposal, excludeCategories);
+        setProposals(prev =>
+          prev.map(item =>
+            item.transactionId === proposal.transactionId ? next : item,
+          ),
+        );
+        updateRow(proposal.transactionId, {
+          status: 'pending',
+          excludeCategories,
+        });
+
+        if (next.needsUserInput || !next.suggestedCategoryId) {
+          callbacks?.onSendMessage(
+            `I rejected "${prior ?? 'none'}" for "${proposal.payee}" on ${proposal.date} (${formatMoney(proposal.amount)}), and AI could not find another category. Please ask me for context or suggest one.`,
+          );
+        }
+      } catch (err) {
+        updateRow(proposal.transactionId, {
+          status: 'error',
+          error: err instanceof Error ? err.message : 'Re-suggest failed',
+          excludeCategories,
+        });
+        callbacks?.onSendMessage(
+          `I reject the suggested category "${prior ?? 'none'}" for "${proposal.payee}" on ${proposal.date} (${formatMoney(proposal.amount)}). Please ask me for more context or suggest a different category.`,
+        );
+      }
     },
-    [callbacks, updateRow],
+    [callbacks, rowStates, updateRow],
   );
 
+  /** Batch-applies pending history-sourced high-confidence proposals. */
   const confirmAllHighConfidence = useCallback(async () => {
-    const eligible = data.proposals.filter(
+    const eligible = proposals.filter(
       proposal =>
+        proposal.source === 'history' &&
         proposal.confidence === 'high' &&
         proposal.suggestedCategoryId &&
         rowStates[proposal.transactionId]?.status === 'pending',
@@ -275,9 +370,9 @@ export function CategorizationReviewCard({
     } finally {
       setBatchApplying(false);
     }
-  }, [callbacks, data.proposals, rowStates, updateRow]);
+  }, [callbacks, proposals, rowStates, updateRow]);
 
-  if (data.proposals.length === 0) {
+  if (proposals.length === 0) {
     return (
       <div className="rounded-xl border border-mint/30 bg-mint/10 px-4 py-4">
         <p className="text-sm font-medium text-mint">
@@ -290,8 +385,9 @@ export function CategorizationReviewCard({
     );
   }
 
-  const pendingHigh = data.proposals.filter(
+  const pendingHigh = proposals.filter(
     proposal =>
+      proposal.source === 'history' &&
       proposal.confidence === 'high' &&
       proposal.suggestedCategoryId &&
       rowStates[proposal.transactionId]?.status === 'pending',
@@ -304,7 +400,7 @@ export function CategorizationReviewCard({
           Review categorizations
         </p>
         <p className="mt-2 text-sm text-foreground">
-          {data.proposals.length} of {data.summary.total} uncategorized
+          {proposals.length} of {data.summary.total} uncategorized
           transaction{data.summary.total === 1 ? '' : 's'} shown
         </p>
         <p className="mt-1 text-xs text-muted">
@@ -327,15 +423,18 @@ export function CategorizationReviewCard({
       )}
 
       <div className="flex flex-col gap-2">
-        {data.proposals.map(proposal => (
+        {proposals.map(proposal => (
           <CategorizationRow
             key={proposal.transactionId}
             proposal={proposal}
             rowState={
-              rowStates[proposal.transactionId] ?? { status: 'pending' }
+              rowStates[proposal.transactionId] ?? {
+                status: 'pending',
+                excludeCategories: [],
+              }
             }
             onConfirm={() => void confirmProposal(proposal)}
-            onReject={() => rejectProposal(proposal)}
+            onReject={() => void rejectProposal(proposal)}
           />
         ))}
       </div>

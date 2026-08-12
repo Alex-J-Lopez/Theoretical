@@ -10,11 +10,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@actual-app/api": "^26.6.0",
+    "@actual-app/api": "26.9.0-nightly.20260812",
     "@ai-sdk/openai": "^4.0.2",
     "@ai-sdk/react": "^4.0.5",
     "ai": "^7.0.4",
-    "next": "16.2.9",
+    "next": "^16.3.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",

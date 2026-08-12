@@ -15,7 +15,7 @@ export function hasVisibleChatContent(
   hideToolParts: boolean,
 ): boolean {
   return message.parts.some(part => {
-    if (part.type === 'text') {
+    if (part.type === 'text' || part.type === 'reasoning') {
       return part.text.trim().length > 0;
     }
 

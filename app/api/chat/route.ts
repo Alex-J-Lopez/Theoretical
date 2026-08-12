@@ -32,6 +32,7 @@ export async function POST(request: Request) {
       stream: toUIMessageStream({
         stream: result.stream,
         originalMessages: messages,
+        sendReasoning: true,
       }),
     });
   } catch (err) {

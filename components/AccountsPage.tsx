@@ -11,14 +11,20 @@ import {
   pageMainClassName,
   pageTitleClassName,
 } from '@/components/AppShell';
+import { CsvImportModal } from '@/components/accounts/CsvImportModal';
 
-const ACCEPTED_EXTENSIONS = ['.csv', '.ofx', '.qfx'] as const;
+const ACCEPTED_EXTENSIONS = ['.csv'] as const;
 const ACCEPT_ATTR = ACCEPTED_EXTENSIONS.join(',');
 
 type AccountsState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | { status: 'ready'; accounts: AccountItem[] };
+
+type ImportSession = {
+  fileName: string;
+  csvText: string;
+};
 
 /** Returns true when the file name looks like a supported import format. */
 function isSupportedImportFile(file: File): boolean {
@@ -31,12 +37,14 @@ function formatAccountType(type: AccountType): string {
   return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
-/** Accounts tab — pick a target account and stage an import file (wizard later). */
+/** Accounts tab — pick a target account and import a CSV. */
 export function AccountsPage() {
   const [state, setState] = useState<AccountsState>({ status: 'loading' });
   const [accountId, setAccountId] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [fileMessage, setFileMessage] = useState<string | null>(null);
+  const [importSession, setImportSession] = useState<ImportSession | null>(
+    null,
+  );
+  const [fileError, setFileError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectId = useId();
@@ -86,34 +94,48 @@ export function AccountsPage() {
       ? (state.accounts.find(a => a.id === accountId) ?? null)
       : null;
 
-  /** Stages a file for future import; rejects unsupported types. */
-  function stageFile(file: File | undefined) {
+  /** Reads a CSV file and opens the import modal. */
+  async function stageFile(file: File | undefined) {
     if (!file) return;
 
     if (!isSupportedImportFile(file)) {
-      setSelectedFile(null);
-      setFileMessage(
-        'Unsupported format. Use CSV, OFX, or QFX.',
-      );
+      setFileError('Unsupported format. Use a CSV file.');
       return;
     }
 
-    setSelectedFile(file);
-    setFileMessage(
-      `“${file.name}” selected. Transaction import is coming soon.`,
-    );
+    try {
+      const csvText = await file.text();
+      setFileError(null);
+      setImportSession({ fileName: file.name, csvText });
+    } catch {
+      setFileError('Could not read that file.');
+    }
   }
 
   function onFileInputChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    stageFile(file);
+    void stageFile(file);
     event.target.value = '';
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragging(false);
-    stageFile(event.dataTransfer.files?.[0]);
+    void stageFile(event.dataTransfer.files?.[0]);
+  }
+
+  function reloadAccounts() {
+    void (async () => {
+      try {
+        const res = await fetch('/api/accounts');
+        const json = await res.json();
+        if (!res.ok) return;
+        const summary = json as AccountsSummary;
+        setState({ status: 'ready', accounts: summary.accounts });
+      } catch {
+        // Keep existing state if refresh fails.
+      }
+    })();
   }
 
   return (
@@ -121,7 +143,7 @@ export function AccountsPage() {
       <header className={pageHeaderClassName}>
         <h1 className={pageTitleClassName}>Accounts</h1>
         <p className="mt-1 text-sm text-muted">
-          Import transactions into an Actual account.
+          Import CSV transactions into an Actual account.
         </p>
       </header>
 
@@ -184,7 +206,7 @@ export function AccountsPage() {
               <div
                 role="button"
                 tabIndex={0}
-                aria-label="Select a transaction file to import"
+                aria-label="Select a CSV file to import"
                 onKeyDown={event => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
@@ -214,11 +236,9 @@ export function AccountsPage() {
                 <UploadIcon />
                 <div className="flex flex-col gap-1">
                   <p className="text-sm font-medium text-foreground">
-                    Drop transaction files here or click to browse
+                    Drop a CSV here or click to browse
                   </p>
-                  <p className="text-xs text-muted">
-                    Supported formats: CSV, OFX, QFX
-                  </p>
+                  <p className="text-xs text-muted">Supported format: CSV</p>
                 </div>
                 <span className="rounded-xl bg-foreground px-4 py-2.5 text-sm font-medium text-background">
                   Select File
@@ -232,22 +252,29 @@ export function AccountsPage() {
                 />
               </div>
 
-              {fileMessage && (
+              {fileError && (
                 <p
-                  className={`rounded-xl px-4 py-3 text-sm ${
-                    selectedFile
-                      ? 'bg-mint/10 text-foreground'
-                      : 'border border-negative/30 bg-negative/10 text-negative'
-                  }`}
+                  className="rounded-xl border border-negative/30 bg-negative/10 px-4 py-3 text-sm text-negative"
                   role="status"
                 >
-                  {fileMessage}
+                  {fileError}
                 </p>
               )}
             </section>
           </div>
         )}
       </main>
+
+      {importSession && selectedAccount && (
+        <CsvImportModal
+          accountId={selectedAccount.id}
+          accountName={selectedAccount.name}
+          fileName={importSession.fileName}
+          csvText={importSession.csvText}
+          onClose={() => setImportSession(null)}
+          onImported={reloadAccounts}
+        />
+      )}
     </AppShell>
   );
 }

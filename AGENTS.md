@@ -32,7 +32,7 @@ Human-oriented setup docs: [README.md](./README.md). Env reference: [.env.exampl
 - **Next.js 16** — App Router
 - **React 19**
 - **Tailwind CSS 4** — `@import "tailwindcss"`, CSS variables in `app/globals.css`
-- **`@actual-app/api@^26.6.0`** — Node-only; pin to match sync server version
+- **`@actual-app/api@26.9.0-nightly.20260812`** — Node-only; pin to match sync server version (must include the same DB migrations)
 - **Vercel AI SDK 7** — `streamText`, `useChat`, `DefaultChatTransport`, generative UI tool parts
 - **`@ai-sdk/openai`** — OpenAI-compatible provider pointed at Lemonade
 
@@ -217,7 +217,7 @@ See [.env.example](./.env.example) for commented list. Minimum to run:
 - **Env in `next.config.ts`** — uses `loadEnvConfig` from `@next/env`; restart dev server after changes.
 - **`.env.example`** is committed; `.env.local` is gitignored (`.env*` with `!.env.example`).
 - **No test suite yet** — verify with `npm run build` and manual smoke tests.
-- **Pin `@actual-app/api`** to the same major/minor as your sync server (e.g. `26.6.0`).
+- **Pin `@actual-app/api`** to the same major/minor as your sync server (e.g. `26.9.0-nightly.20260812`). If you see `out-of-sync-migrations`, the API is behind the budget/server schema — bump the API (and clear `.data/`).
 
 ## Code style
 
@@ -229,4 +229,4 @@ See [.env.example](./.env.example) for commented list. Minimum to run:
 
 ## External dependency
 
-The **Actual sync server** is the only runtime dependency outside this repo. Pin `@actual-app/api` in `package.json` to the same version as your sync server (e.g. `26.6.0`).
+The **Actual sync server** is the only runtime dependency outside this repo. Pin `@actual-app/api` in `package.json` to the same version as your sync server (e.g. `26.9.0-nightly.20260812`).

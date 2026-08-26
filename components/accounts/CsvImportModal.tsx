@@ -295,6 +295,24 @@ export function CsvImportModal({
                   />
                   Use In/Out column
                 </label>
+                {prefs.inOutMode && (
+                  <label className="flex flex-col gap-1 text-xs">
+                    <span className="font-semibold uppercase tracking-wide text-muted">
+                      Out value
+                    </span>
+                    <input
+                      type="text"
+                      value={prefs.outValue}
+                      onChange={e => updatePrefs({ outValue: e.target.value })}
+                      placeholder="Value that means outflow"
+                      className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
+                    />
+                    <span className="text-muted">
+                      Cell value in the In/Out column that means outflow (for
+                      example debit or out).
+                    </span>
+                  </label>
+                )}
               </section>
 
               <section className="flex flex-col gap-2">

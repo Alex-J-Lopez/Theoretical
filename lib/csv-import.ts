@@ -1,4 +1,4 @@
-import type { CsvFieldMapping } from './types';
+import type { CsvFieldMapping, CsvImportPrefs } from './types';
 
 export type { CsvFieldMapping };
 
@@ -51,6 +51,48 @@ export type CsvImportTransaction = {
 /** Returns true when `format` is a known CSV date format. */
 export function isCsvDateFormat(format: string): format is CsvDateFormat {
   return CSV_DATE_FORMATS.some(f => f.format === format);
+}
+
+/**
+ * Merges client CSV import overrides onto saved Actual prefs.
+ * Explicit `null` for `parseDateFormat` or `mappings` is kept (Auto / unmapped).
+ */
+export function mergeCsvImportPrefs(
+  saved: CsvImportPrefs,
+  overrides?: Partial<CsvImportPrefs>,
+): CsvImportPrefs {
+  if (!overrides) return saved;
+  return {
+    accountId: saved.accountId,
+    delimiter: overrides.delimiter ?? saved.delimiter,
+    hasHeaderRow: overrides.hasHeaderRow ?? saved.hasHeaderRow,
+    skipStartLines: overrides.skipStartLines ?? saved.skipStartLines,
+    skipEndLines: overrides.skipEndLines ?? saved.skipEndLines,
+    inOutMode: overrides.inOutMode ?? saved.inOutMode,
+    outValue: overrides.outValue ?? saved.outValue,
+    flipAmount: overrides.flipAmount ?? saved.flipAmount,
+    parseDateFormat:
+      overrides.parseDateFormat === undefined
+        ? saved.parseDateFormat
+        : overrides.parseDateFormat,
+    mappings:
+      overrides.mappings === undefined ? saved.mappings : overrides.mappings,
+  };
+}
+
+/**
+ * True when apply produced errors and wrote no added or updated transactions.
+ */
+export function isCsvImportApplyFailure(result: {
+  added: string[];
+  updated: string[];
+  errors: unknown[];
+}): boolean {
+  return (
+    result.errors.length > 0 &&
+    result.added.length === 0 &&
+    result.updated.length === 0
+  );
 }
 
 /**

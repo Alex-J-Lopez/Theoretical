@@ -4,13 +4,29 @@ import {
   buildMappedRows,
   dollarsToCents,
   guessFieldMappings,
+  isCsvImportApplyFailure,
   looselyParseAmount,
+  mergeCsvImportPrefs,
   parseCsvText,
   parseDate,
   resolveAmountDollars,
   rowsToObjects,
   toImportTransactions,
 } from './csv-import';
+import type { CsvImportPrefs } from './types';
+
+const SAVED_PREFS: CsvImportPrefs = {
+  accountId: 'acct-1',
+  delimiter: ',',
+  hasHeaderRow: true,
+  skipStartLines: 0,
+  skipEndLines: 0,
+  inOutMode: false,
+  outValue: 'debit',
+  flipAmount: false,
+  parseDateFormat: 'mm dd yyyy',
+  mappings: null,
+};
 
 describe('parseCsvText', () => {
   it('parses comma-separated rows with headers', () => {
@@ -80,6 +96,68 @@ describe('resolveAmountDollars', () => {
         flipAmount: false,
       }),
     ).toBe(-25);
+  });
+
+  it('treats matching outValue as outflow and other values as inflow', () => {
+    expect(
+      resolveAmountDollars({
+        amount: '10',
+        inOut: 'debit',
+        splitMode: false,
+        inOutMode: true,
+        outValue: 'debit',
+        flipAmount: false,
+      }),
+    ).toBe(-10);
+    expect(
+      resolveAmountDollars({
+        amount: '10',
+        inOut: 'credit',
+        splitMode: false,
+        inOutMode: true,
+        outValue: 'debit',
+        flipAmount: false,
+      }),
+    ).toBe(10);
+  });
+});
+
+describe('mergeCsvImportPrefs', () => {
+  it('keeps explicit null parseDateFormat so Auto can clear a saved format', () => {
+    const merged = mergeCsvImportPrefs(SAVED_PREFS, { parseDateFormat: null });
+    expect(merged.parseDateFormat).toBeNull();
+  });
+
+  it('keeps the saved date format when the client omits parseDateFormat', () => {
+    const merged = mergeCsvImportPrefs(SAVED_PREFS, { delimiter: ';' });
+    expect(merged.parseDateFormat).toBe('mm dd yyyy');
+    expect(merged.delimiter).toBe(';');
+  });
+
+  it('returns saved prefs when overrides are omitted', () => {
+    expect(mergeCsvImportPrefs(SAVED_PREFS)).toEqual(SAVED_PREFS);
+  });
+});
+
+describe('isCsvImportApplyFailure', () => {
+  it('is not a failure when only matching transactions were updated', () => {
+    expect(
+      isCsvImportApplyFailure({
+        added: [],
+        updated: ['tx-1'],
+        errors: [{ message: 'row skipped' }],
+      }),
+    ).toBe(false);
+  });
+
+  it('is a failure when nothing was added or updated and errors exist', () => {
+    expect(
+      isCsvImportApplyFailure({
+        added: [],
+        updated: [],
+        errors: [{ message: 'bad csv' }],
+      }),
+    ).toBe(true);
   });
 });
 

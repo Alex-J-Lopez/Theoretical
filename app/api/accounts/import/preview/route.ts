@@ -1,4 +1,8 @@
-import { parseCsvText, rowsToObjects } from '@/lib/csv-import';
+import {
+  mergeCsvImportPrefs,
+  parseCsvText,
+  rowsToObjects,
+} from '@/lib/csv-import';
 import { getCsvImportPrefs, withGuessedMappings } from '@/lib/import-prefs';
 import { previewCsvImport } from '@/lib/import-transactions';
 import type { CsvFieldMapping, CsvImportPrefs } from '@/lib/types';
@@ -23,7 +27,7 @@ export async function POST(request: Request) {
 
     await syncActual({ force: true });
     const saved = await getCsvImportPrefs(body.accountId);
-    const merged = mergePrefs(saved, body.prefs);
+    const merged = mergeCsvImportPrefs(saved, body.prefs);
 
     const rawRows = parseCsvText(body.csvText, merged);
     const { columns, records } = rowsToObjects(rawRows, merged.hasHeaderRow);
@@ -58,24 +62,4 @@ export async function POST(request: Request) {
       err instanceof Error ? err.message : 'Failed to preview CSV import';
     return Response.json({ error: message }, { status: 500 });
   }
-}
-
-function mergePrefs(
-  saved: CsvImportPrefs,
-  overrides?: PreviewBody['prefs'],
-): CsvImportPrefs {
-  if (!overrides) return saved;
-  return {
-    accountId: saved.accountId,
-    delimiter: overrides.delimiter ?? saved.delimiter,
-    hasHeaderRow: overrides.hasHeaderRow ?? saved.hasHeaderRow,
-    skipStartLines: overrides.skipStartLines ?? saved.skipStartLines,
-    skipEndLines: overrides.skipEndLines ?? saved.skipEndLines,
-    inOutMode: overrides.inOutMode ?? saved.inOutMode,
-    outValue: overrides.outValue ?? saved.outValue,
-    flipAmount: overrides.flipAmount ?? saved.flipAmount,
-    parseDateFormat: overrides.parseDateFormat ?? saved.parseDateFormat,
-    mappings:
-      overrides.mappings === undefined ? saved.mappings : overrides.mappings,
-  };
 }

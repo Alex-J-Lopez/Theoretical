@@ -520,4 +520,6 @@ export type CsvImportApplyResult = {
   updated: string[];
   errors: Array<{ message: string }>;
   importedCount: number;
+  /** Set when transactions were written but the follow-up Actual sync failed. */
+  syncWarning?: string;
 };

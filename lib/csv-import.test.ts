@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMappedRows,
   dollarsToCents,
+  formatCsvImportResultMessage,
   guessFieldMappings,
   isCsvImportApplyFailure,
   looselyParseAmount,
@@ -70,6 +71,12 @@ describe('looselyParseAmount / dollarsToCents', () => {
     expect(looselyParseAmount('(12.34)')).toBe(-12.34);
     expect(dollarsToCents(-12.5)).toBe(-1250);
   });
+
+  it('parses signed European thousands amounts', () => {
+    expect(looselyParseAmount('-1.234,56')).toBe(-1234.56);
+    expect(looselyParseAmount('+1.234,56')).toBe(1234.56);
+    expect(looselyParseAmount('1.234,56')).toBe(1234.56);
+  });
 });
 
 describe('resolveAmountDollars', () => {
@@ -96,6 +103,20 @@ describe('resolveAmountDollars', () => {
         flipAmount: false,
       }),
     ).toBe(-25);
+  });
+
+  it('returns null for garbage or whitespace amounts instead of zero', () => {
+    const base = {
+      splitMode: false,
+      inOutMode: false,
+      outValue: '',
+      flipAmount: false,
+    };
+    expect(resolveAmountDollars({ ...base, amount: 'N/A' })).toBeNull();
+    expect(resolveAmountDollars({ ...base, amount: '   ' })).toBeNull();
+    expect(resolveAmountDollars({ ...base, amount: 'abc' })).toBeNull();
+    expect(resolveAmountDollars({ ...base, amount: '0' })).toBe(0);
+    expect(resolveAmountDollars({ ...base, amount: '' })).toBeNull();
   });
 
   it('treats matching outValue as outflow and other values as inflow', () => {
@@ -216,5 +237,92 @@ describe('buildMappedRows / toImportTransactions', () => {
     );
     expect(columns).toEqual(['field_1', 'field_2', 'field_3']);
     expect(records[0].field_1).toBe('01/15/2024');
+  });
+
+  it('maps Credit/Debit type headers as in/out, not split amount columns', () => {
+    const mappings = guessFieldMappings([
+      'Date',
+      'Amount',
+      'Payee',
+      'Credit/Debit',
+    ]);
+    expect(mappings.amount).toBe('Amount');
+    expect(mappings.inOut).toBe('Credit/Debit');
+    expect(mappings.outflow).toBeNull();
+    expect(mappings.inflow).toBeNull();
+  });
+
+  it('still maps separate Debit and Credit columns as split amounts', () => {
+    const mappings = guessFieldMappings(['Date', 'Debit', 'Credit', 'Payee']);
+    expect(mappings.outflow).toBe('Debit');
+    expect(mappings.inflow).toBe('Credit');
+    expect(mappings.inOut).toBeNull();
+  });
+
+  it('parses two-digit years in Auto date mode', () => {
+    const csv = `Date,Amount,Payee
+01/15/24,-12.50,Coffee
+`;
+    const { rows } = buildMappedRows(csv, {
+      delimiter: ',',
+      hasHeaderRow: true,
+      skipStartLines: 0,
+      skipEndLines: 0,
+      mappings: guessFieldMappings(['Date', 'Amount', 'Payee']),
+      parseDateFormat: null,
+      flipAmount: false,
+      inOutMode: false,
+      outValue: '',
+    });
+    expect(rows[0].date).toBe('2024-01-15');
+    expect(rows[0].error).toBeUndefined();
+    expect(rows[0].amountCents).toBe(-1250);
+  });
+
+  it('marks unparseable amounts as errors and skips them on import', () => {
+    const csv = `Date,Amount,Payee
+01/15/2024,N/A,Coffee
+`;
+    const { rows } = buildMappedRows(csv, {
+      delimiter: ',',
+      hasHeaderRow: true,
+      skipStartLines: 0,
+      skipEndLines: 0,
+      mappings: guessFieldMappings(['Date', 'Amount', 'Payee']),
+      parseDateFormat: 'mm dd yyyy',
+      flipAmount: false,
+      inOutMode: false,
+      outValue: '',
+    });
+    expect(rows[0].amountCents).toBeNull();
+    expect(rows[0].error).toBe('Invalid amount');
+    expect(toImportTransactions(rows)).toEqual([]);
+  });
+});
+
+describe('formatCsvImportResultMessage', () => {
+  it('includes rejected row errors on partial success', () => {
+    expect(
+      formatCsvImportResultMessage({
+        added: ['a'],
+        updated: ['b'],
+        errors: [{ message: 'duplicate' }],
+      }),
+    ).toBe(
+      'Imported 1 new, updated 1. 1 row not imported (duplicate).',
+    );
+  });
+
+  it('appends a sync warning after a successful write', () => {
+    expect(
+      formatCsvImportResultMessage({
+        added: ['a'],
+        updated: [],
+        errors: [],
+        syncWarning: 'Could not sync after import; transactions were saved.',
+      }),
+    ).toBe(
+      'Imported 1 new, updated 0. Could not sync after import; transactions were saved.',
+    );
   });
 });

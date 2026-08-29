@@ -58,7 +58,15 @@ export async function POST(request: Request) {
       return Response.json(result, { status: 400 });
     }
 
-    await syncActual({ force: true });
+    try {
+      await syncActual({ force: true });
+    } catch {
+      return Response.json({
+        ...result,
+        syncWarning:
+          'Could not sync after import; transactions were saved.',
+      });
+    }
     return Response.json(result);
   } catch (err) {
     const message =

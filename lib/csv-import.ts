@@ -96,6 +96,30 @@ export function isCsvImportApplyFailure(result: {
 }
 
 /**
+ * Builds the import-complete status line, including rejected rows and sync issues.
+ */
+export function formatCsvImportResultMessage(result: {
+  added: string[];
+  updated: string[];
+  errors: Array<{ message: string }>;
+  syncWarning?: string;
+}): string {
+  let message = `Imported ${result.added.length} new, updated ${result.updated.length}.`;
+  if (result.errors.length > 0) {
+    const first = result.errors[0]?.message;
+    message += ` ${result.errors.length} row${
+      result.errors.length === 1 ? '' : 's'
+    } not imported`;
+    if (first) message += ` (${first})`;
+    message += '.';
+  }
+  if (result.syncWarning) {
+    message += ` ${result.syncWarning}`;
+  }
+  return message;
+}
+
+/**
  * Parses a CSV string into rows of string fields.
  * Supports quoted fields and escaped quotes (`""`).
  */
@@ -180,6 +204,12 @@ export function guessFieldMappings(
   // Avoid using the same column for payee and notes when both matched "memo"
   if (mapping.payee && mapping.notes && mapping.payee === mapping.notes) {
     mapping.notes = null;
+  }
+
+  // Type headers like "Credit/Debit" match in/out, not split amount columns.
+  if (mapping.inOut) {
+    if (mapping.outflow === mapping.inOut) mapping.outflow = null;
+    if (mapping.inflow === mapping.inOut) mapping.inflow = null;
   }
 
   if (!mapping.date && sample) {
@@ -290,6 +320,24 @@ export function parseDate(
   return parsed;
 }
 
+const AUTO_DATE_FORMATS: CsvDateFormat[] = [
+  'yyyy mm dd',
+  'mm dd yyyy',
+  'dd mm yyyy',
+  'mm dd yy',
+  'dd mm yy',
+  'yy mm dd',
+];
+
+/** Tries four-digit then two-digit year orders when no format is selected. */
+function parseDateAuto(str: string | null | undefined): string | null {
+  for (const format of AUTO_DATE_FORMATS) {
+    const parsed = parseDate(str, format);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
 /** Parses a currency-like string into a dollar number (Actual looselyParseAmount-ish). */
 export function looselyParseAmount(value: string | number | null | undefined): number | null {
   if (value == null || value === '') {
@@ -307,8 +355,8 @@ export function looselyParseAmount(value: string | number | null | undefined): n
   s = s.replace(/[$€£¥]/g, '');
   s = s.replace(/\s/g, '');
 
-  // European format: 1.234,56 → 1234.56
-  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s)) {
+  // European format: 1.234,56 → 1234.56 (optional leading sign)
+  if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (s.includes(',') && !s.includes('.')) {
     s = s.replace(',', '.');
@@ -346,14 +394,26 @@ export function resolveAmountDollars(args: {
   const value = { outflow: 0, inflow: 0 };
 
   if (splitMode && !inOutMode) {
-    value.outflow = parseAmountField(args.outflow, n => -Math.abs(n)) || 0;
-    value.inflow = value.outflow
-      ? 0
-      : parseAmountField(args.inflow, n => Math.abs(n)) || 0;
+    const outflowParsed = parseAmountField(args.outflow, n => -Math.abs(n));
+    const inflowParsed = parseAmountField(args.inflow, n => Math.abs(n));
+    if (
+      outflowParsed == null &&
+      inflowParsed == null &&
+      (hasAmountRaw(args.outflow) || hasAmountRaw(args.inflow))
+    ) {
+      return null;
+    }
+    value.outflow = outflowParsed ?? 0;
+    value.inflow = value.outflow ? 0 : (inflowParsed ?? 0);
   } else {
-    const amount = parseAmountField(args.amount, n => n) || 0;
-    if (amount >= 0) value.inflow = amount;
-    else value.outflow = amount;
+    const amount = parseAmountField(args.amount, n => n);
+    if (amount == null) {
+      if (hasAmountRaw(args.amount)) return null;
+    } else if (amount >= 0) {
+      value.inflow = amount;
+    } else {
+      value.outflow = amount;
+    }
   }
 
   if (inOutMode) {
@@ -402,9 +462,7 @@ export function buildMappedRows(
     const dateRaw = mapped.date;
     const date = options.parseDateFormat
       ? parseDate(dateRaw, options.parseDateFormat)
-      : parseDate(dateRaw, 'yyyy mm dd') ||
-        parseDate(dateRaw, 'mm dd yyyy') ||
-        parseDate(dateRaw, 'dd mm yyyy');
+      : parseDateAuto(dateRaw);
 
     const dollars = resolveAmountDollars({
       amount: mapped.amount,
@@ -471,6 +529,11 @@ function parseAmountField(
   const parsed = looselyParseAmount(amount);
   if (parsed === null) return null;
   return mapper(parsed);
+}
+
+/** True when an amount cell is present, including whitespace-only garbage. */
+function hasAmountRaw(value: string | null | undefined): boolean {
+  return value != null && value !== '';
 }
 
 function isValidIsoDate(value: string): boolean {

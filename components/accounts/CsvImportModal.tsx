@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 
-import { CSV_DATE_FORMATS } from '@/lib/csv-import';
+import { CSV_DATE_FORMATS, formatCsvImportResultMessage } from '@/lib/csv-import';
 import { formatMoney } from '@/lib/money';
 import type {
   CsvFieldMapping,
@@ -140,9 +140,7 @@ export function CsvImportModal({
       }
       const result = json as CsvImportApplyResult;
       setApplyResult(result);
-      setMessage(
-        `Imported ${result.added.length} new, updated ${result.updated.length}.`,
-      );
+      setMessage(formatCsvImportResultMessage(result));
       onImported();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Import failed');
@@ -403,7 +401,9 @@ export function CsvImportModal({
               {message && (
                 <p
                   className={`rounded-xl px-4 py-3 text-sm ${
-                    applyResult
+                    applyResult &&
+                    applyResult.errors.length === 0 &&
+                    !applyResult.syncWarning
                       ? 'bg-mint/10 text-foreground'
                       : 'border border-negative/30 bg-negative/10 text-negative'
                   }`}

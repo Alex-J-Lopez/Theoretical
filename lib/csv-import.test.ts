@@ -315,6 +315,16 @@ describe('buildMappedRows / toImportTransactions', () => {
     expect(mappings.inflow).toBeNull();
   });
 
+  it('prefers Posted over Updated for the date column', () => {
+    const mappings = guessFieldMappings([
+      'Updated',
+      'Posted',
+      'Amount',
+      'Payee',
+    ]);
+    expect(mappings.date).toBe('Posted');
+  });
+
   it('re-guesses mappings when saved column names are not in the file', () => {
     const csv = `Date;Amount;Payee
 01/15/2024;-12.50;Coffee
@@ -365,6 +375,38 @@ describe('buildMappedRows / toImportTransactions', () => {
     expect(stale.mappings.date).toBe('Date');
     expect(stale.mappings.amount).toBe('Amount');
     expect(stale.rows[0].amountCents).toBe(-1250);
+  });
+
+  it('keeps usable mappings when only an optional column is missing', () => {
+    const csv = `Transaction Date,Amt,Merchant,Description
+01/15/2024,-12.50,Coffee,Latte
+`;
+    const resolved = resolveCsvImport(csv, {
+      delimiter: ',',
+      hasHeaderRow: true,
+      skipStartLines: 0,
+      skipEndLines: 0,
+      mappings: {
+        date: 'Transaction Date',
+        amount: 'Amt',
+        payee: 'Merchant',
+        notes: null,
+        inOut: null,
+        category: 'Old Category',
+        outflow: null,
+        inflow: null,
+      },
+      parseDateFormat: 'mm dd yyyy',
+      flipAmount: false,
+      inOutMode: false,
+      outValue: '',
+    });
+    expect(resolved.mappings.date).toBe('Transaction Date');
+    expect(resolved.mappings.amount).toBe('Amt');
+    expect(resolved.mappings.payee).toBe('Merchant');
+    expect(resolved.mappings.category).toBeNull();
+    expect(resolved.rows[0].payeeName).toBe('Coffee');
+    expect(resolved.rows[0].amountCents).toBe(-1250);
   });
 
   it('still maps separate Debit and Credit columns as split amounts', () => {

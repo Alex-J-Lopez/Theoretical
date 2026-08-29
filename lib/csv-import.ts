@@ -197,7 +197,16 @@ export function guessFieldMappings(
 
   function find(...needles: string[]): string | null {
     for (const needle of needles) {
-      const hit = lower.find(c => c.key === needle || c.key.includes(needle));
+      const exact = lower.find(c => c.key === needle);
+      if (exact) return exact.raw;
+    }
+    for (const needle of needles) {
+      const hit = lower.find(c => {
+        if (!c.key.includes(needle)) return false;
+        // "updated" contains "date" but is not a transaction date.
+        if (needle === 'date' && c.key.includes('update')) return false;
+        return true;
+      });
       if (hit) return hit.raw;
     }
     return null;
@@ -474,13 +483,20 @@ export type ResolvedCsvImport = {
   mappings: CsvFieldMapping;
 };
 
-/** True when every mapped column name exists in the parsed CSV. */
-function mappingsUseKnownColumns(
+/** Drops mapped columns that are not in the parsed CSV. */
+function retainKnownColumnMappings(
   mappings: CsvFieldMapping,
   columns: string[],
-): boolean {
+): CsvFieldMapping {
   const known = new Set(columns);
-  return Object.values(mappings).every(column => column == null || known.has(column));
+  const retained = { ...mappings };
+  for (const key of Object.keys(retained) as Array<keyof CsvFieldMapping>) {
+    const column = retained[key];
+    if (column != null && !known.has(column)) {
+      retained[key] = null;
+    }
+  }
+  return retained;
 }
 
 /**
@@ -492,9 +508,12 @@ export function resolveCsvImport(
 ): ResolvedCsvImport {
   const rawRows = parseCsvText(csvText, options);
   const { columns, records } = rowsToObjects(rawRows, options.hasHeaderRow);
-  const mappings =
-    options.mappings && mappingsUseKnownColumns(options.mappings, columns)
-      ? options.mappings
+  const retained = options.mappings
+    ? retainKnownColumnMappings(options.mappings, columns)
+    : null;
+  const mappings: CsvFieldMapping =
+    retained && hasUsableCsvMappings(retained)
+      ? retained
       : guessFieldMappings(columns, records[0]);
   return {
     columns,

@@ -6,6 +6,7 @@ import {
   findProfileByPaymentCategory,
   plannedPaymentIncreaseFromReallocation,
 } from './debt-profiles';
+import { planReallocationApply } from './reallocation-plan';
 import { syncActual } from './sync';
 import type { Cents } from './types';
 
@@ -14,6 +15,8 @@ export type ApplyReallocationArgs = {
   toCategoryId: string;
   amountCents: number;
   month: string;
+  fromBudgetedAfter: Cents;
+  toBudgetedAfter: Cents;
 };
 
 export type ApplyReallocationSuccess = {
@@ -40,6 +43,7 @@ export type ApplyFailure = { ok: false; error: string };
 
 /**
  * Moves budgeted amount between two envelopes via Actual setBudgetAmount.
+ * Writes the preview's absolute after-amounts so a retry is a no-op.
  * When the destination is a debt payment envelope, raises plannedPaymentCents
  * only by the amount that budgeted now exceeds the stored plan.
  */
@@ -66,23 +70,49 @@ export async function applyReallocation(
     return { ok: false, error: 'Destination category not found.' };
   }
 
-  const fromBudgeted = from.budgeted - amount;
-  const toBudgeted = to.budgeted + amount;
+  const plan = planReallocationApply({
+    fromBudgeted: from.budgeted,
+    toBudgeted: to.budgeted,
+    amount,
+    fromBudgetedAfter: args.fromBudgetedAfter,
+    toBudgetedAfter: args.toBudgetedAfter,
+  });
+  if (!plan.ok) {
+    return plan;
+  }
+
+  const { fromBudgeted, toBudgeted, alreadyApplied } = plan;
+
+  if (alreadyApplied) {
+    return {
+      ok: true,
+      month: budget.month,
+      fromBudgeted,
+      toBudgeted,
+      plannedPaymentBumped: false,
+    };
+  }
 
   // Look up the debt profile before mutating Actual so a later lookup
   // failure cannot hide a successful envelope write from the confirm card.
   const debtProfile = await findProfileByPaymentCategory(to.id);
 
-  await api.setBudgetAmount(budget.month, from.id, fromBudgeted);
-  try {
-    await api.setBudgetAmount(budget.month, to.id, toBudgeted);
-  } catch (err) {
+  if (from.budgeted !== fromBudgeted) {
+    await api.setBudgetAmount(budget.month, from.id, fromBudgeted);
+  }
+  if (to.budgeted !== toBudgeted) {
     try {
-      await api.setBudgetAmount(budget.month, from.id, from.budgeted);
-    } catch {
-      // Prefer the destination write error; source may already have moved.
+      await api.setBudgetAmount(budget.month, to.id, toBudgeted);
+    } catch (err) {
+      if (from.budgeted !== fromBudgeted) {
+        try {
+          await api.setBudgetAmount(budget.month, from.id, from.budgeted);
+        } catch {
+          // Prefer the destination write error; source may already have moved.
+        }
+      }
+      throw err;
     }
-    throw err;
   }
 
   // Actual amounts are already committed. Sync / planned-payment bump are

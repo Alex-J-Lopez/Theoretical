@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { formatMoney } from '@/lib/money';
 import type {
@@ -24,8 +24,13 @@ export function ReallocationPreviewCard({
   const [state, setState] = useState<ApplyState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [bumped, setBumped] = useState(false);
+  const inFlight = useRef(false);
 
   async function confirm() {
+    if (inFlight.current || state === 'applying' || state === 'done') {
+      return;
+    }
+    inFlight.current = true;
     setState('applying');
     setError(null);
     try {
@@ -37,6 +42,8 @@ export function ReallocationPreviewCard({
           toCategoryId: data.toEnvelope.id,
           amountCents: data.amount,
           month: data.month,
+          fromBudgetedAfter: data.fromAfter.budgeted,
+          toBudgetedAfter: data.toAfter.budgeted,
         }),
       });
       const payload = (await response.json()) as {
@@ -54,6 +61,8 @@ export function ReallocationPreviewCard({
     } catch (err) {
       setState('error');
       setError(err instanceof Error ? err.message : 'Apply failed');
+    } finally {
+      inFlight.current = false;
     }
   }
 
@@ -140,6 +149,7 @@ export function CoverOverspendingPreviewCard({
 }) {
   const [state, setState] = useState<ApplyState>('idle');
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   if (data.amountNeeded === 0) {
     return (
@@ -152,6 +162,10 @@ export function CoverOverspendingPreviewCard({
   }
 
   async function confirm() {
+    if (inFlight.current || state === 'applying' || state === 'done') {
+      return;
+    }
+    inFlight.current = true;
     setState('applying');
     setError(null);
     try {
@@ -174,6 +188,8 @@ export function CoverOverspendingPreviewCard({
     } catch (err) {
       setState('error');
       setError(err instanceof Error ? err.message : 'Apply failed');
+    } finally {
+      inFlight.current = false;
     }
   }
 
@@ -212,7 +228,7 @@ export function CoverOverspendingPreviewCard({
           <button
             type="button"
             onClick={() => void confirm()}
-            className="rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white"
+            className="rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
           >
             Confirm
           </button>

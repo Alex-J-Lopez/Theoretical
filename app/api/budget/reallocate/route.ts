@@ -5,6 +5,8 @@ type ReallocateRequestBody = {
   toCategoryId?: string;
   amountCents?: number;
   month?: string;
+  fromBudgetedAfter?: number;
+  toBudgetedAfter?: number;
 };
 
 /** Applies a confirmed envelope reallocation and syncs with Actual. */
@@ -16,12 +18,14 @@ export async function POST(request: Request) {
       !body.fromCategoryId ||
       !body.toCategoryId ||
       typeof body.amountCents !== 'number' ||
-      !body.month
+      !body.month ||
+      typeof body.fromBudgetedAfter !== 'number' ||
+      typeof body.toBudgetedAfter !== 'number'
     ) {
       return Response.json(
         {
           error:
-            'fromCategoryId, toCategoryId, amountCents, and month are required.',
+            'fromCategoryId, toCategoryId, amountCents, month, fromBudgetedAfter, and toBudgetedAfter are required.',
         },
         { status: 400 },
       );
@@ -32,6 +36,8 @@ export async function POST(request: Request) {
       toCategoryId: body.toCategoryId,
       amountCents: body.amountCents,
       month: body.month,
+      fromBudgetedAfter: body.fromBudgetedAfter,
+      toBudgetedAfter: body.toBudgetedAfter,
     });
 
     if (!result.ok) {

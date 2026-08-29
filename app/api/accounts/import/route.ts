@@ -1,10 +1,10 @@
 import {
+  hasUsableCsvMappings,
   isCsvImportApplyFailure,
   mergeCsvImportPrefs,
-  parseCsvText,
-  rowsToObjects,
+  resolveCsvImport,
 } from '@/lib/csv-import';
-import { getCsvImportPrefs, withGuessedMappings } from '@/lib/import-prefs';
+import { getCsvImportPrefs } from '@/lib/import-prefs';
 import { applyCsvImport } from '@/lib/import-transactions';
 import type { CsvFieldMapping, CsvImportPrefs } from '@/lib/types';
 import { syncActual } from '@/lib/sync';
@@ -29,16 +29,9 @@ export async function POST(request: Request) {
     await syncActual({ force: true });
     const saved = await getCsvImportPrefs(body.accountId);
     const merged = mergeCsvImportPrefs(saved, body.prefs);
+    const resolved = resolveCsvImport(body.csvText, merged);
 
-    const rawRows = parseCsvText(body.csvText, merged);
-    const { columns, records } = rowsToObjects(rawRows, merged.hasHeaderRow);
-    const withMappings = withGuessedMappings(
-      { ...merged, mappings: merged.mappings },
-      columns,
-      records[0],
-    );
-
-    if (!withMappings.mappings) {
+    if (!hasUsableCsvMappings(resolved.mappings)) {
       return Response.json(
         { error: 'Could not determine CSV column mappings.' },
         { status: 400 },
@@ -49,8 +42,12 @@ export async function POST(request: Request) {
       accountId: body.accountId,
       csvText: body.csvText,
       prefs: {
-        ...withMappings,
-        mappings: withMappings.mappings,
+        ...merged,
+        mappings: resolved.mappings,
+      },
+      prepared: {
+        columns: resolved.columns,
+        rows: resolved.rows,
       },
     });
 

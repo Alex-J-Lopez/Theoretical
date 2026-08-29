@@ -1,0 +1,48 @@
+import { mergeCsvImportPrefs, resolveCsvImport } from '@/lib/csv-import';
+import { getCsvImportPrefs } from '@/lib/import-prefs';
+import { previewCsvImport } from '@/lib/import-transactions';
+import type { CsvFieldMapping, CsvImportPrefs } from '@/lib/types';
+import { syncActual } from '@/lib/sync';
+
+type PreviewBody = {
+  accountId?: string;
+  csvText?: string;
+  prefs?: Partial<CsvImportPrefs> & { mappings?: CsvFieldMapping | null };
+};
+
+/** Dry-runs a CSV import for the given account. */
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as PreviewBody;
+    if (!body.accountId || typeof body.csvText !== 'string') {
+      return Response.json(
+        { error: 'accountId and csvText are required.' },
+        { status: 400 },
+      );
+    }
+
+    await syncActual({ force: true });
+    const saved = await getCsvImportPrefs(body.accountId);
+    const merged = mergeCsvImportPrefs(saved, body.prefs);
+    const resolved = resolveCsvImport(body.csvText, merged);
+    const prefs = { ...merged, mappings: resolved.mappings };
+    const result = await previewCsvImport({
+      accountId: body.accountId,
+      csvText: body.csvText,
+      prefs,
+      prepared: {
+        columns: resolved.columns,
+        rows: resolved.rows,
+      },
+    });
+
+    return Response.json({
+      ...result,
+      prefs,
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to preview CSV import';
+    return Response.json({ error: message }, { status: 500 });
+  }
+}

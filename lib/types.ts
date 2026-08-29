@@ -467,3 +467,59 @@ export type BudgetApplyResult = {
   toBudgetAfter?: Cents;
   plannedPaymentBumped?: boolean;
 };
+
+/** Column mapping for CSV import (Actual-compatible field names). */
+export type CsvFieldMapping = {
+  date: string | null;
+  amount: string | null;
+  payee: string | null;
+  notes: string | null;
+  inOut: string | null;
+  category: string | null;
+  outflow: string | null;
+  inflow: string | null;
+};
+
+/** Saved / effective CSV import options for one Actual account. */
+export type CsvImportPrefs = {
+  accountId: string;
+  delimiter: string;
+  hasHeaderRow: boolean;
+  skipStartLines: number;
+  skipEndLines: number;
+  inOutMode: boolean;
+  outValue: string;
+  flipAmount: boolean;
+  parseDateFormat: string | null;
+  mappings: CsvFieldMapping | null;
+};
+
+/** One preview row shown in the CSV import modal. */
+export type CsvImportPreviewRow = {
+  date: string | null;
+  amountCents: Cents | null;
+  payeeName: string | null;
+  notes: string | null;
+  error?: string;
+};
+
+export type CsvImportPreviewResult = {
+  columns: string[];
+  rows: CsvImportPreviewRow[];
+  importableCount: number;
+  errorCount: number;
+  dryRun: {
+    added: string[];
+    updated: string[];
+    errors: Array<{ message: string }>;
+  };
+};
+
+export type CsvImportApplyResult = {
+  added: string[];
+  updated: string[];
+  errors: Array<{ message: string }>;
+  importedCount: number;
+  /** Set when transactions were written but the follow-up Actual sync failed. */
+  syncWarning?: string;
+};

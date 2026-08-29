@@ -364,20 +364,23 @@ export function looselyParseAmount(value: string | number | null | undefined): n
   if (!s) return null;
 
   const parenNeg = /^\(.*\)$/.test(s);
-  s = s.replace(/[()]/g, '');
+  if (parenNeg) {
+    s = s.slice(1, -1).trim();
+  }
+  s = s.replace(/\u2212/g, '-');
   s = s.replace(/[$€£¥]/g, '');
   s = s.replace(/\s/g, '');
+  if (!s) return null;
 
-  // European format: 1.234,56 → 1234.56 (optional leading sign)
-  if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) {
-    s = s.replace(/\./g, '').replace(',', '.');
-  } else if (s.includes(',') && !s.includes('.')) {
-    s = s.replace(',', '.');
-  } else {
-    s = s.replace(/,/g, '');
-  }
-
-  const n = Number.parseFloat(s);
+  // Last `.` or `,` is a decimal only when it has 1-2 or 4-9 digits after it.
+  // 3 digits are treated as a thousands group (`1,234` / `1.234`).
+  const decimal = s.match(/[.,]([^.,]{4,9}|[^.,]{1,2})$/);
+  const extract = (part: string) => part.replace(/[^0-9-]/g, '');
+  const n = decimal?.index === undefined
+    ? Number.parseFloat(extract(s))
+    : Number.parseFloat(
+        `${extract(s.slice(0, decimal.index))}.${extract(s.slice(decimal.index + 1))}`,
+      );
   if (!Number.isFinite(n)) {
     return null;
   }
@@ -403,12 +406,14 @@ export function resolveAmountDollars(args: {
   outValue: string;
   flipAmount: boolean;
 }): number | null {
-  const { splitMode, inOutMode, outValue, flipAmount } = args;
+  const { splitMode, inOutMode, flipAmount } = args;
   const value = { outflow: 0, inflow: 0 };
-  const useInOut =
-    inOutMode && typeof args.inOut === 'string' && args.inOut.trim() !== '';
+  const inOut = typeof args.inOut === 'string' ? args.inOut.trim() : '';
+  const outValue = args.outValue.trim();
+  const useInOut = inOutMode && inOut !== '';
+  const splitHasValue = hasAmountRaw(args.outflow) || hasAmountRaw(args.inflow);
 
-  if (splitMode && !useInOut) {
+  if (splitMode && !useInOut && splitHasValue) {
     const outflowParsed = parseAmountField(args.outflow, n => -Math.abs(n));
     const inflowParsed = parseAmountField(args.inflow, n => Math.abs(n));
     if (
@@ -433,7 +438,7 @@ export function resolveAmountDollars(args: {
 
   if (useInOut) {
     const transactionValue = value.outflow || value.inflow;
-    if (args.inOut === outValue) {
+    if (inOut.toLowerCase() === outValue.toLowerCase()) {
       value.outflow = -Math.abs(transactionValue);
       value.inflow = 0;
     } else {
@@ -469,6 +474,15 @@ export type ResolvedCsvImport = {
   mappings: CsvFieldMapping;
 };
 
+/** True when every mapped column name exists in the parsed CSV. */
+function mappingsUseKnownColumns(
+  mappings: CsvFieldMapping,
+  columns: string[],
+): boolean {
+  const known = new Set(columns);
+  return Object.values(mappings).every(column => column == null || known.has(column));
+}
+
 /**
  * Parses CSV once, guesses mappings when none are saved, and maps rows.
  */
@@ -478,7 +492,10 @@ export function resolveCsvImport(
 ): ResolvedCsvImport {
   const rawRows = parseCsvText(csvText, options);
   const { columns, records } = rowsToObjects(rawRows, options.hasHeaderRow);
-  const mappings = options.mappings ?? guessFieldMappings(columns, records[0]);
+  const mappings =
+    options.mappings && mappingsUseKnownColumns(options.mappings, columns)
+      ? options.mappings
+      : guessFieldMappings(columns, records[0]);
   return {
     columns,
     rows: mapRecords(records, { ...options, mappings }),

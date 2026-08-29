@@ -12,6 +12,7 @@ import {
   parseCsvText,
   parseDate,
   resolveAmountDollars,
+  resolveCsvImport,
   rowsToObjects,
   toImportTransactions,
 } from './csv-import';
@@ -77,6 +78,13 @@ describe('looselyParseAmount / dollarsToCents', () => {
     expect(looselyParseAmount('-1.234,56')).toBe(-1234.56);
     expect(looselyParseAmount('+1.234,56')).toBe(1234.56);
     expect(looselyParseAmount('1.234,56')).toBe(1234.56);
+  });
+
+  it('treats 3-digit group separators as thousands, not decimals', () => {
+    expect(looselyParseAmount('1,234')).toBe(1234);
+    expect(looselyParseAmount('-1,234')).toBe(-1234);
+    expect(looselyParseAmount('1.234')).toBe(1234);
+    expect(looselyParseAmount('1,234.56')).toBe(1234.56);
   });
 });
 
@@ -145,6 +153,33 @@ describe('resolveAmountDollars', () => {
         flipAmount: false,
       }),
     ).toBe(-25);
+  });
+
+  it('falls back to the amount column when split cells are empty', () => {
+    expect(
+      resolveAmountDollars({
+        amount: '-12.50',
+        inflow: '',
+        outflow: '',
+        splitMode: true,
+        inOutMode: false,
+        outValue: '',
+        flipAmount: false,
+      }),
+    ).toBe(-12.5);
+  });
+
+  it('trims and ignores case when comparing In/Out values', () => {
+    expect(
+      resolveAmountDollars({
+        amount: '10',
+        inOut: 'Debit ',
+        splitMode: false,
+        inOutMode: true,
+        outValue: 'debit',
+        flipAmount: false,
+      }),
+    ).toBe(-10);
   });
 
   it('treats matching outValue as outflow and other values as inflow', () => {
@@ -278,6 +313,58 @@ describe('buildMappedRows / toImportTransactions', () => {
     expect(mappings.inOut).toBe('Credit/Debit');
     expect(mappings.outflow).toBeNull();
     expect(mappings.inflow).toBeNull();
+  });
+
+  it('re-guesses mappings when saved column names are not in the file', () => {
+    const csv = `Date;Amount;Payee
+01/15/2024;-12.50;Coffee
+`;
+    const resolved = resolveCsvImport(csv, {
+      delimiter: ';',
+      hasHeaderRow: true,
+      skipStartLines: 0,
+      skipEndLines: 0,
+      mappings: {
+        date: 'Date',
+        amount: 'Amount',
+        payee: 'Payee',
+        notes: null,
+        inOut: null,
+        category: null,
+        outflow: null,
+        inflow: null,
+      },
+      parseDateFormat: 'mm dd yyyy',
+      flipAmount: false,
+      inOutMode: false,
+      outValue: '',
+    });
+    expect(resolved.mappings.date).toBe('Date');
+    expect(resolved.rows[0].amountCents).toBe(-1250);
+
+    const stale = resolveCsvImport(csv, {
+      delimiter: ';',
+      hasHeaderRow: true,
+      skipStartLines: 0,
+      skipEndLines: 0,
+      mappings: {
+        date: 'field_1',
+        amount: 'field_2',
+        payee: 'field_3',
+        notes: null,
+        inOut: null,
+        category: null,
+        outflow: null,
+        inflow: null,
+      },
+      parseDateFormat: 'mm dd yyyy',
+      flipAmount: false,
+      inOutMode: false,
+      outValue: '',
+    });
+    expect(stale.mappings.date).toBe('Date');
+    expect(stale.mappings.amount).toBe('Amount');
+    expect(stale.rows[0].amountCents).toBe(-1250);
   });
 
   it('still maps separate Debit and Credit columns as split amounts', () => {

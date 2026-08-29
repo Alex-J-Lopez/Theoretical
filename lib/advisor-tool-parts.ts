@@ -25,6 +25,10 @@ export const advisorToolNames = [
   'getUncategorizedTransactions',
   'proposeCategorizations',
   'applyCategorizations',
+  'getDebtProfiles',
+  'proposeDebtProfile',
+  'previewExtraDebtPayment',
+  'compareDebtStrategies',
 ] as const;
 
 export type AdvisorToolName = (typeof advisorToolNames)[number];

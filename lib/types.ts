@@ -103,11 +103,29 @@ export type CategoryRanking = {
   categories: CategoryRankingItem[];
 };
 
+/** Actual account type strings (informational; does not change behavior). */
+export type AccountType =
+  | 'checking'
+  | 'savings'
+  | 'credit'
+  | 'investment'
+  | 'mortgage'
+  | 'debt'
+  | 'other';
+
 export type AccountItem = {
   id: string;
   name: string;
+  /** Ledger balance from Actual. Integer cents. */
   balance: Cents;
   offbudget?: boolean;
+  /** Account type from Actual, when set. */
+  type?: AccountType;
+  /**
+   * Bank-sync / manually reported balance from Actual (`balance_current`).
+   * Integer cents when present; omitted when Actual has null.
+   */
+  balanceCurrent?: Cents;
 };
 
 export type AccountsSummary = {
@@ -147,6 +165,10 @@ export type UncategorizedTransactions = {
   count: number;
 };
 
+export type CategorizationProposalSource = 'history' | 'llm';
+
+export type CategorizationLlmDecision = 'keep' | 'override' | 'none';
+
 export type TransactionCategorizationProposal = {
   transactionId: string;
   accountId: string;
@@ -161,6 +183,30 @@ export type TransactionCategorizationProposal = {
   basedOnTransactions: number;
   needsUserInput: boolean;
   rationale: string;
+  /** Whether the final suggestion came from payee history or the LLM. */
+  source: CategorizationProposalSource;
+  /** LLM review decision for this proposal. */
+  decision: CategorizationLlmDecision;
+  /** History category when the LLM overrode it (for UI transparency). */
+  historyWas: string | null;
+};
+
+/** Request body for reject → LLM re-review. */
+export type CategorizationSuggestRequest = {
+  transactionId: string;
+  accountId: string;
+  accountName: string;
+  payee: string;
+  /** Integer cents. */
+  amount: Cents;
+  date: string;
+  excludeCategories: string[];
+  historySuggestion?: {
+    suggestedCategoryName: string | null;
+    confidence: CategorizationConfidence;
+    basedOnTransactions: number;
+    rationale: string;
+  };
 };
 
 export type CategorizationBatch = {
@@ -308,4 +354,116 @@ export type BudgetDigest = {
   toBudget: ToBudgetStatus;
   topCategories: CategoryRankingItem[];
   incomeVsExpenses: IncomeVsExpenses;
+};
+
+/** Installment loan or revolving credit — stored in Theoretical, not Actual. */
+export type DebtKind = 'installment' | 'revolving';
+
+/** User-provided terms for an off-budget debt account. */
+export type DebtProfile = {
+  accountId: string;
+  accountName: string;
+  kind: DebtKind;
+  aprPercent: number;
+  plannedPaymentCents: Cents;
+  paymentCategoryId: string;
+  paymentCategoryName: string;
+  /** Optional remaining months (installment); unused by the payoff engine. */
+  remainingTermMonths?: number;
+  updatedAt: string;
+};
+
+export type DebtProfilesFile = {
+  version: 1;
+  profiles: Record<string, DebtProfile>;
+};
+
+export type DebtProfileProposal = {
+  accountId: string;
+  accountName: string;
+  kind: DebtKind;
+  aprPercent: number;
+  plannedPaymentCents: Cents;
+  paymentCategoryId: string;
+  paymentCategoryName: string;
+  remainingTermMonths?: number;
+  currentBalanceCents: Cents;
+  assumptions: string[];
+};
+
+export type DebtProfileStatus = {
+  accountId: string;
+  accountName: string;
+  balanceCents: Cents;
+  complete: boolean;
+  missingFields: string[];
+  profile: DebtProfile | null;
+};
+
+export type DebtProfilesSummary = {
+  debts: DebtProfileStatus[];
+};
+
+export type DebtPayoffChartPoint = {
+  /** Calendar month YYYY-MM for this point. */
+  month: string;
+  monthOffset: number;
+  baselineBalanceCents: Cents;
+  withExtraBalanceCents: Cents;
+};
+
+export type ExtraDebtPaymentPreview = {
+  accountId: string;
+  accountName: string;
+  kind: DebtKind;
+  currentBalanceCents: Cents;
+  plannedPaymentCents: Cents;
+  extraPaymentCents: Cents;
+  baseline: {
+    months: number;
+    totalInterestCents: Cents;
+    payoffImpossible: boolean;
+  };
+  withExtra: {
+    months: number;
+    totalInterestCents: Cents;
+    payoffImpossible: boolean;
+  };
+  monthsSaved: number | null;
+  interestSavedCents: Cents | null;
+  /** Aligned balance series for before/after chart (empty if either path impossible). */
+  chartPoints: DebtPayoffChartPoint[];
+  assumptions: string[];
+};
+
+export type DebtStrategyRow = {
+  strategy: 'current' | 'avalanche' | 'snowball';
+  monthsToDebtFree: number;
+  totalInterestCents: Cents;
+  order: Array<{ id: string; name: string }>;
+  payoffImpossible: boolean;
+};
+
+export type DebtStrategyComparison = {
+  extraPaymentCents: Cents;
+  strategies: DebtStrategyRow[];
+  assumptions: string[];
+};
+
+export type DebtProfileNeededError = {
+  error: string;
+  needsProfile: true;
+  accountName?: string;
+  missingFields?: string[];
+};
+
+export type BudgetApplyResult = {
+  ok: true;
+  month: string;
+  message: string;
+  fromBudgeted?: Cents;
+  toBudgeted?: Cents;
+  amountApplied?: Cents;
+  toBudgetAfter?: Cents;
+  plannedPaymentBumped?: boolean;
 };

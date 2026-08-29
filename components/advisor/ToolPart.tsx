@@ -42,6 +42,12 @@ import {
   CoverOverspendingPreviewCard,
   ReallocationPreviewCard,
 } from './generative/PreviewWidgets';
+import {
+  DebtProfileConfirmCard,
+  DebtProfilesSummaryCard,
+  DebtStrategyComparisonCard,
+  ExtraDebtPaymentCard,
+} from './generative/DebtWidgets';
 import type { CategorizationReviewCallbacks } from './advisor-tool-callbacks';
 
 type AdvisorToolPart = ToolUIPart;
@@ -106,6 +112,10 @@ const LOADING_LABELS: Record<string, string> = {
   getUncategorizedTransactions: 'Finding uncategorized transactions…',
   proposeCategorizations: 'Proposing categorizations…',
   applyCategorizations: 'Applying categorizations…',
+  getDebtProfiles: 'Loading debt profiles…',
+  proposeDebtProfile: 'Drafting debt profile…',
+  previewExtraDebtPayment: 'Simulating extra payment…',
+  compareDebtStrategies: 'Comparing debt strategies…',
 };
 
 /** Renders tool output based on tool name. */
@@ -249,6 +259,7 @@ function ToolOutput({
       return (
         <ReallocationPreviewCard
           data={output as import('@/lib/types').ReallocationPreview}
+          callbacks={callbacks}
         />
       );
     case 'previewCoverOverspending': {
@@ -261,6 +272,7 @@ function ToolOutput({
       return (
         <CoverOverspendingPreviewCard
           data={result as import('@/lib/types').CoverOverspendingPreview}
+          callbacks={callbacks}
         />
       );
     }
@@ -280,13 +292,37 @@ function ToolOutput({
       return (
         <CategorizationReviewCard
           data={output as import('@/lib/types').CategorizationBatch}
-          callbacks={callbacks}
         />
       );
     case 'applyCategorizations':
       return (
         <CategorizationApplyResultCard
           data={output as import('@/lib/types').CategorizationApplyResult}
+        />
+      );
+    case 'getDebtProfiles':
+      return (
+        <DebtProfilesSummaryCard
+          data={output as import('@/lib/types').DebtProfilesSummary}
+        />
+      );
+    case 'proposeDebtProfile':
+      return (
+        <DebtProfileConfirmCard
+          data={output as import('@/lib/types').DebtProfileProposal}
+          callbacks={callbacks}
+        />
+      );
+    case 'previewExtraDebtPayment':
+      return (
+        <ExtraDebtPaymentCard
+          data={output as import('@/lib/types').ExtraDebtPaymentPreview}
+        />
+      );
+    case 'compareDebtStrategies':
+      return (
+        <DebtStrategyComparisonCard
+          data={output as import('@/lib/types').DebtStrategyComparison}
         />
       );
     default:

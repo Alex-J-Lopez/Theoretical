@@ -10,11 +10,20 @@ import type {
   UncategorizedTransactions,
 } from '@/lib/types';
 
-type RowStatus = 'pending' | 'applying' | 'confirmed' | 'rejected' | 'error';
+type RowStatus =
+  | 'pending'
+  | 'applying'
+  | 'confirmed'
+  | 'reguessing'
+  | 'error';
+
+type RowErrorKind = 'apply' | 'reguess';
 
 type RowState = {
   status: RowStatus;
   error?: string;
+  errorKind?: RowErrorKind;
+  excludeCategories: string[];
 };
 
 export type CategorizationReviewCallbacks = {
@@ -28,7 +37,9 @@ const confidenceStyles = {
   none: 'bg-border/50 text-muted',
 };
 
-/** Applies approved categorizations via the server API. */
+/**
+ * Applies approved categorizations via POST /api/transactions/categorize.
+ */
 async function applyItems(
   items: Array<{ transactionId: string; categoryId: string }>,
 ) {
@@ -51,22 +62,68 @@ async function applyItems(
   return payload;
 }
 
-/** Single transaction row with confirm/reject actions. */
+/**
+ * Calls POST /api/transactions/suggest-category to re-run LLM review with exclusions.
+ */
+async function suggestCategoryAgain(
+  proposal: TransactionCategorizationProposal,
+  excludeCategories: string[],
+): Promise<TransactionCategorizationProposal> {
+  const response = await fetch('/api/transactions/suggest-category', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      transactionId: proposal.transactionId,
+      accountId: proposal.accountId,
+      accountName: proposal.accountName,
+      payee: proposal.payee,
+      amount: proposal.amount,
+      date: proposal.date,
+      excludeCategories,
+    }),
+  });
+
+  const payload = (await response.json()) as
+    | TransactionCategorizationProposal
+    | { error?: string };
+
+  if (!response.ok || !('transactionId' in payload)) {
+    throw new Error(
+      ('error' in payload && payload.error) || 'Failed to re-suggest category',
+    );
+  }
+
+  return payload;
+}
+
+/**
+ * Renders one categorization proposal with confidence/source badges and actions.
+ */
 function CategorizationRow({
   proposal,
   rowState,
   onConfirm,
   onReject,
+  onRetryReguess,
 }: {
   proposal: TransactionCategorizationProposal;
   rowState: RowState;
   onConfirm: () => void;
   onReject: () => void;
+  onRetryReguess: () => void;
 }) {
-  const canAct =
-    rowState.status === 'pending' &&
-    proposal.suggestedCategoryId &&
+  const actionsVisible =
+    rowState.status === 'pending' || rowState.status === 'error';
+  const isApplyError =
+    rowState.status === 'error' && rowState.errorKind === 'apply';
+  const isReguessError =
+    rowState.status === 'error' && rowState.errorKind === 'reguess';
+  const canConfirm =
+    actionsVisible &&
+    Boolean(proposal.suggestedCategoryId) &&
     !proposal.needsUserInput;
+  const canReject = actionsVisible && !isReguessError;
+  const canRetryReguess = isReguessError;
 
   return (
     <div className="rounded-xl border border-border bg-background px-3 py-3">
@@ -90,12 +147,18 @@ function CategorizationRow({
         >
           {proposal.confidence}
         </span>
+        <span className="rounded-full bg-border/40 px-2.5 py-0.5 text-xs font-medium text-muted">
+          {proposal.source === 'llm' ? 'AI' : 'history'}
+        </span>
         {proposal.suggestedCategoryName ? (
           <span className="rounded-lg bg-mint/10 px-2.5 py-0.5 text-xs font-medium text-mint">
             {proposal.suggestedCategoryName}
           </span>
         ) : (
           <span className="text-xs text-muted">No suggestion</span>
+        )}
+        {proposal.historyWas && proposal.source === 'llm' && (
+          <span className="text-xs text-muted">was {proposal.historyWas}</span>
         )}
         {proposal.needsUserInput && (
           <span className="text-xs text-amber-700">Needs your input</span>
@@ -107,10 +170,8 @@ function CategorizationRow({
       {rowState.status === 'confirmed' && (
         <p className="mt-2 text-xs font-medium text-mint">Confirmed</p>
       )}
-      {rowState.status === 'rejected' && (
-        <p className="mt-2 text-xs font-medium text-muted">
-          Rejected — advisor will recategorize
-        </p>
+      {rowState.status === 'reguessing' && (
+        <p className="mt-2 text-xs text-muted">Asking AI for another category…</p>
       )}
       {rowState.status === 'applying' && (
         <p className="mt-2 text-xs text-muted">Applying…</p>
@@ -121,24 +182,37 @@ function CategorizationRow({
         </p>
       )}
 
-      {canAct && (
+      {canConfirm || canReject || canRetryReguess ? (
         <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="flex-1 rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-          >
-            Confirm
-          </button>
-          <button
-            type="button"
-            onClick={onReject}
-            className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-border/30"
-          >
-            Reject
-          </button>
+          {canConfirm ? (
+            <button
+              type="button"
+              onClick={onConfirm}
+              className="flex-1 rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+            >
+              {isApplyError ? 'Try again' : 'Confirm'}
+            </button>
+          ) : null}
+          {canRetryReguess ? (
+            <button
+              type="button"
+              onClick={onRetryReguess}
+              className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-border/30"
+            >
+              Try again
+            </button>
+          ) : null}
+          {canReject ? (
+            <button
+              type="button"
+              onClick={onReject}
+              className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-border/30"
+            >
+              Reject
+            </button>
+          ) : null}
         </div>
-      )}
+      ) : null}
 
       {rowState.status === 'pending' && proposal.needsUserInput && (
         <p className="mt-2 text-xs text-muted">
@@ -149,24 +223,24 @@ function CategorizationRow({
   );
 }
 
-/** Interactive review card for batch transaction categorization proposals. */
-export function CategorizationReviewCard({
-  data,
-  callbacks,
-}: {
-  data: CategorizationBatch;
-  callbacks?: CategorizationReviewCallbacks;
-}) {
+/**
+ * Interactive review card for LLM-reviewed categorization proposals.
+ * Confirm applies via API; Reject re-asks the LLM in place with exclusions.
+ * Does not message the advisor — the user can chat when ready.
+ */
+export function CategorizationReviewCard({ data }: { data: CategorizationBatch }) {
+  const [proposals, setProposals] = useState(data.proposals);
   const [rowStates, setRowStates] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(
       data.proposals.map(proposal => [
         proposal.transactionId,
-        { status: 'pending' as const },
+        { status: 'pending' as const, excludeCategories: [] },
       ]),
     ),
   );
   const [batchApplying, setBatchApplying] = useState(false);
 
+  /** Patches per-row apply/reguess status without resetting other rows. */
   const updateRow = useCallback(
     (transactionId: string, patch: Partial<RowState>) => {
       setRowStates(prev => ({
@@ -177,6 +251,7 @@ export function CategorizationReviewCard({
     [],
   );
 
+  /** Writes one approved categorization without messaging the advisor. */
   const confirmProposal = useCallback(
     async (proposal: TransactionCategorizationProposal) => {
       if (!proposal.suggestedCategoryId) {
@@ -193,32 +268,90 @@ export function CategorizationReviewCard({
           },
         ]);
         updateRow(proposal.transactionId, { status: 'confirmed' });
-        callbacks?.onSendMessage(
-          `I confirmed categorizing "${proposal.payee}" (${proposal.date}) as ${proposal.suggestedCategoryName}.`,
-        );
       } catch (err) {
         updateRow(proposal.transactionId, {
           status: 'error',
+          errorKind: 'apply',
           error: err instanceof Error ? err.message : 'Apply failed',
         });
       }
     },
-    [callbacks, updateRow],
+    [updateRow],
   );
 
-  const rejectProposal = useCallback(
-    (proposal: TransactionCategorizationProposal) => {
-      updateRow(proposal.transactionId, { status: 'rejected' });
-      callbacks?.onSendMessage(
-        `I reject the suggested category "${proposal.suggestedCategoryName ?? 'none'}" for "${proposal.payee}" on ${proposal.date} (${formatMoney(proposal.amount)}). Please ask me for more context or suggest a different category.`,
-      );
+  /**
+   * Re-runs LLM review with the given exclusions, updating the row in place.
+   */
+  const requestReguess = useCallback(
+    async (
+      proposal: TransactionCategorizationProposal,
+      excludeCategories: string[],
+    ) => {
+      updateRow(proposal.transactionId, {
+        status: 'reguessing',
+        excludeCategories,
+      });
+
+      try {
+        const next = await suggestCategoryAgain(proposal, excludeCategories);
+        setProposals(prev =>
+          prev.map(item =>
+            item.transactionId === proposal.transactionId ? next : item,
+          ),
+        );
+        updateRow(proposal.transactionId, {
+          status: 'pending',
+          error: undefined,
+          errorKind: undefined,
+          excludeCategories,
+        });
+      } catch (err) {
+        updateRow(proposal.transactionId, {
+          status: 'error',
+          errorKind: 'reguess',
+          error: err instanceof Error ? err.message : 'Re-suggest failed',
+          excludeCategories,
+        });
+      }
     },
-    [callbacks, updateRow],
+    [updateRow],
   );
 
+  /**
+   * Rejects the current suggestion and re-runs LLM review with exclusions,
+   * updating the row in place without messaging the advisor.
+   */
+  const rejectProposal = useCallback(
+    async (proposal: TransactionCategorizationProposal) => {
+      const prior = proposal.suggestedCategoryName;
+      const existing =
+        rowStates[proposal.transactionId]?.excludeCategories ?? [];
+      const excludeCategories = prior
+        ? [...new Set([...existing, prior])]
+        : existing;
+      await requestReguess(proposal, excludeCategories);
+    },
+    [requestReguess, rowStates],
+  );
+
+  /**
+   * Retries a failed re-suggest using exclusions already stored on the row.
+   * Does not add the current suggestion again.
+   */
+  const retryReguess = useCallback(
+    async (proposal: TransactionCategorizationProposal) => {
+      const excludeCategories =
+        rowStates[proposal.transactionId]?.excludeCategories ?? [];
+      await requestReguess(proposal, excludeCategories);
+    },
+    [requestReguess, rowStates],
+  );
+
+  /** Batch-applies pending history-sourced high-confidence proposals. */
   const confirmAllHighConfidence = useCallback(async () => {
-    const eligible = data.proposals.filter(
+    const eligible = proposals.filter(
       proposal =>
+        proposal.source === 'history' &&
         proposal.confidence === 'high' &&
         proposal.suggestedCategoryId &&
         rowStates[proposal.transactionId]?.status === 'pending',
@@ -252,32 +385,27 @@ export function CategorizationReviewCard({
         if (failedIds.has(proposal.transactionId)) {
           updateRow(proposal.transactionId, {
             status: 'error',
+            errorKind: 'apply',
             error: failedById.get(proposal.transactionId),
           });
         } else {
           updateRow(proposal.transactionId, { status: 'confirmed' });
         }
       }
-
-      const applied = eligible.length - failedIds.size;
-      if (applied > 0) {
-        callbacks?.onSendMessage(
-          `I confirmed ${applied} high-confidence categorization${applied === 1 ? '' : 's'}.`,
-        );
-      }
     } catch (err) {
       for (const proposal of eligible) {
         updateRow(proposal.transactionId, {
           status: 'error',
+          errorKind: 'apply',
           error: err instanceof Error ? err.message : 'Batch apply failed',
         });
       }
     } finally {
       setBatchApplying(false);
     }
-  }, [callbacks, data.proposals, rowStates, updateRow]);
+  }, [proposals, rowStates, updateRow]);
 
-  if (data.proposals.length === 0) {
+  if (proposals.length === 0) {
     return (
       <div className="rounded-xl border border-mint/30 bg-mint/10 px-4 py-4">
         <p className="text-sm font-medium text-mint">
@@ -290,8 +418,9 @@ export function CategorizationReviewCard({
     );
   }
 
-  const pendingHigh = data.proposals.filter(
+  const pendingHigh = proposals.filter(
     proposal =>
+      proposal.source === 'history' &&
       proposal.confidence === 'high' &&
       proposal.suggestedCategoryId &&
       rowStates[proposal.transactionId]?.status === 'pending',
@@ -304,7 +433,7 @@ export function CategorizationReviewCard({
           Review categorizations
         </p>
         <p className="mt-2 text-sm text-foreground">
-          {data.proposals.length} of {data.summary.total} uncategorized
+          {proposals.length} of {data.summary.total} uncategorized
           transaction{data.summary.total === 1 ? '' : 's'} shown
         </p>
         <p className="mt-1 text-xs text-muted">
@@ -327,15 +456,19 @@ export function CategorizationReviewCard({
       )}
 
       <div className="flex flex-col gap-2">
-        {data.proposals.map(proposal => (
+        {proposals.map(proposal => (
           <CategorizationRow
             key={proposal.transactionId}
             proposal={proposal}
             rowState={
-              rowStates[proposal.transactionId] ?? { status: 'pending' }
+              rowStates[proposal.transactionId] ?? {
+                status: 'pending',
+                excludeCategories: [],
+              }
             }
             onConfirm={() => void confirmProposal(proposal)}
-            onReject={() => rejectProposal(proposal)}
+            onReject={() => void rejectProposal(proposal)}
+            onRetryReguess={() => void retryReguess(proposal)}
           />
         ))}
       </div>

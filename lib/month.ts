@@ -8,6 +8,22 @@ export function currentMonth(): string {
   return `${year}-${month}`;
 }
 
+/**
+ * Extracts `YYYY-MM` from an Actual transaction date (`YYYY-MM-DD` or `YYYY-MM`).
+ * Falls back to the current calendar month when the date is unparseable.
+ */
+export function monthFromDate(date: string): string {
+  const trimmed = date.trim();
+  if (isValidMonth(trimmed)) {
+    return trimmed;
+  }
+  const match = /^(\d{4}-\d{2})/.exec(trimmed);
+  if (match && isValidMonth(match[1])) {
+    return match[1];
+  }
+  return currentMonth();
+}
+
 /** Returns true when `month` is a valid `YYYY-MM` calendar month. */
 export function isValidMonth(month: string): boolean {
   if (!MONTH_PATTERN.test(month)) {

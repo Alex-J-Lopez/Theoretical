@@ -5,11 +5,12 @@ import { usePathname } from 'next/navigation';
 
 const TABS = [
   { href: '/', label: 'Budget' },
+  { href: '/accounts', label: 'Accounts' },
   { href: '/advisor', label: 'Advisor' },
   { href: '/generative', label: 'Generative' },
 ] as const;
 
-/** Bottom tab navigation between Budget, Advisor, and Generative (HTML UI) routes. */
+/** Bottom tab navigation between Budget, Accounts, Advisor, and Generative routes. */
 export function AppNav() {
   const pathname = usePathname();
 

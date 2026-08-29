@@ -5,6 +5,7 @@ import { resolveMonth, shiftMonth } from './month';
 import type {
   AccountDetail,
   AccountItem,
+  AccountType,
   AccountsSummary,
   BudgetDigest,
   BudgetHealth,
@@ -31,13 +32,19 @@ import type {
   SpendingPace,
   ToBudgetStatus,
   TransactionDetail,
-  TransactionCategorizationProposal,
   TransactionItem,
   UncategorizedTransactions,
 } from './types';
 
 type PayeeEntity = { id: string; name: string; transfer_acct?: string };
-type AccountEntity = { id: string; name: string; offbudget?: boolean; closed?: boolean };
+type AccountEntity = {
+  id: string;
+  name: string;
+  offbudget?: boolean;
+  closed?: boolean;
+  type?: string;
+  balance_current?: number | null;
+};
 type CategoryEntity = {
   id: string;
   name: string;
@@ -243,7 +250,7 @@ async function fetchMonthTransactions(
 }
 
 /** Fetches expense transactions across a lookback window for payee history. */
-async function fetchHistoricalExpenseTransactions(
+export async function fetchHistoricalExpenseTransactions(
   month: string,
   lookbackMonths = 6,
 ): Promise<TransactionDetail[]> {
@@ -277,7 +284,7 @@ async function fetchHistoricalExpenseTransactions(
 }
 
 /** Computes category suggestion confidence from historical payee transactions. */
-function computePayeeCategorySuggestion(
+export function computePayeeCategorySuggestion(
   payee: string,
   historicalTxs: TransactionDetail[],
 ): Pick<
@@ -522,19 +529,44 @@ export async function getTopSpendingCategories(
   };
 }
 
+/** Narrows Actual account type strings to the known AccountType union. */
+function isAccountType(value: string | undefined): value is AccountType {
+  return (
+    value === 'checking' ||
+    value === 'savings' ||
+    value === 'credit' ||
+    value === 'investment' ||
+    value === 'mortgage' ||
+    value === 'debt' ||
+    value === 'other'
+  );
+}
+
 /** Returns all accounts with current balances. */
 export async function getAccountsSummary(): Promise<AccountsSummary> {
   await ensureConnected();
-  const accounts = await api.getAccounts();
+  const accounts = (await api.getAccounts()) as AccountEntity[];
   const open = accounts.filter(a => !a.closed);
 
   const withBalances: AccountItem[] = await Promise.all(
-    open.map(async account => ({
-      id: account.id,
-      name: account.name,
-      balance: await api.getAccountBalance(account.id),
-      offbudget: account.offbudget,
-    })),
+    open.map(async account => {
+      const item: AccountItem = {
+        id: account.id,
+        name: account.name,
+        balance: await api.getAccountBalance(account.id),
+        offbudget: account.offbudget,
+      };
+      if (isAccountType(account.type)) {
+        item.type = account.type;
+      }
+      if (
+        typeof account.balance_current === 'number' &&
+        Number.isFinite(account.balance_current)
+      ) {
+        item.balanceCurrent = account.balance_current;
+      }
+      return item;
+    }),
   );
 
   const netWorth = withBalances.reduce((sum, a) => sum + a.balance, 0);
@@ -781,18 +813,12 @@ export async function previewCoverOverspending(
   };
 }
 
-/** Suggests a category for a payee based on past transaction history. */
+/** Suggests a category for a payee via history + LLM review graph. */
 export async function suggestCategory(
   payeeName: string,
 ): Promise<CategorizationSuggestion> {
-  const month = resolveMonth();
-  const historical = await fetchHistoricalExpenseTransactions(month);
-  const suggestion = computePayeeCategorySuggestion(payeeName, historical);
-
-  return {
-    payee: payeeName,
-    ...suggestion,
-  };
+  const { suggestCategoryWithGraph } = await import('./categorization-graph');
+  return suggestCategoryWithGraph(payeeName);
 }
 
 /** Returns uncategorized expense transaction IDs for a budget month. */
@@ -824,78 +850,15 @@ export async function getUncategorizedTransactions(
   };
 }
 
-/** Proposes categories for uncategorized transactions with confidence levels. */
+/**
+ * Proposes categories for uncategorized transactions via the history→LLM review graph.
+ */
 export async function proposeCategorizations(
   month?: string,
   limit = 15,
 ): Promise<CategorizationBatch> {
-  const resolvedMonth = resolveMonth(month);
-  const { transactions, count } = await getUncategorizedTransactions(
-    resolvedMonth,
-    limit,
-  );
-
-  if (transactions.length === 0) {
-    return {
-      month: resolvedMonth,
-      proposals: [],
-      summary: { total: 0, highConfidence: 0, needsInput: 0 },
-    };
-  }
-
-  await ensureConnected();
-  const categories = await api.getCategories();
-  const categoryIdByName = new Map(
-    (categories as CategoryEntity[])
-      .filter(c => 'name' in c && c.name)
-      .map(c => [c.name, c.id]),
-  );
-
-  const historical = await fetchHistoricalExpenseTransactions(resolvedMonth);
-  const proposals: TransactionCategorizationProposal[] = [];
-
-  for (const tx of transactions) {
-    const suggestion = computePayeeCategorySuggestion(tx.payee, historical);
-    const suggestedCategoryName = suggestion.suggestedCategory;
-    const suggestedCategoryId = suggestedCategoryName
-      ? (categoryIdByName.get(suggestedCategoryName) ?? null)
-      : null;
-
-    const needsUserInput =
-      suggestion.confidence === 'low' ||
-      suggestion.confidence === 'none' ||
-      !suggestedCategoryId;
-
-    proposals.push({
-      transactionId: tx.id,
-      accountId: tx.accountId,
-      accountName: tx.accountName,
-      payee: tx.payee,
-      amount: tx.amount,
-      date: tx.date,
-      suggestedCategoryId,
-      suggestedCategoryName,
-      confidence: suggestion.confidence,
-      basedOnTransactions: suggestion.basedOnTransactions,
-      needsUserInput,
-      rationale: suggestion.message,
-    });
-  }
-
-  const highConfidence = proposals.filter(
-    p => p.confidence === 'high' && p.suggestedCategoryId,
-  ).length;
-  const needsInput = proposals.filter(p => p.needsUserInput).length;
-
-  return {
-    month: resolvedMonth,
-    proposals,
-    summary: {
-      total: count,
-      highConfidence,
-      needsInput,
-    },
-  };
+  const { runCategorizationGraph } = await import('./categorization-graph');
+  return runCategorizationGraph(month, limit);
 }
 
 /** Builds a comparison metric between two numeric values. */

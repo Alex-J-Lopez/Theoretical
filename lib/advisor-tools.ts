@@ -27,6 +27,12 @@ import {
   suggestCategory,
 } from './advisor-data';
 import { getBudgetForMonth } from './actual';
+import {
+  compareDebtStrategies,
+  getDebtProfilesSummary,
+  previewExtraDebtPayment,
+  proposeDebtProfile,
+} from './debt-advisor';
 import { applyCategorizations } from './transactions';
 import type {
   BudgetData,
@@ -298,7 +304,7 @@ export const advisorTools = {
 
   suggestCategory: tool({
     description:
-      'Suggest a category for a payee based on past transaction history.',
+      'Suggest a category for a payee using past transaction history plus LLM review.',
     inputSchema: z.object({
       payeeName: z.string().describe('Payee or merchant name'),
     }),
@@ -324,7 +330,7 @@ export const advisorTools = {
 
   proposeCategorizations: tool({
     description:
-      'Propose categories for uncategorized transactions with confidence levels. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.' +
+      'Propose categories for uncategorized transactions. Runs payee-history matching then LLM review (keep/override/none) on every proposal. Renders a review card where the user can confirm or reject each suggestion. Call this after getUncategorizedTransactions when helping categorize transactions.' +
       CENTS,
     inputSchema: z.object({
       limit: z
@@ -355,5 +361,95 @@ export const advisorTools = {
     }),
     execute: async ({ items }): Promise<CategorizationApplyResult> =>
       applyCategorizations(items),
+  }),
+
+  getDebtProfiles: tool({
+    description:
+      'List off-budget debt accounts (negative balances) and whether each has a complete Theoretical debt profile (APR, planned payment, payment envelope). Use before payoff advice.' +
+      CENTS,
+    inputSchema: z.object({}),
+    execute: async () => getDebtProfilesSummary(),
+  }),
+
+  proposeDebtProfile: tool({
+    description:
+      'Draft a debt profile for an off-budget debt account (kind, APR, planned monthly payment, payment envelope). Renders a confirm card — does not save until the user confirms. For revolving debts, payoff math assumes no new charges.' +
+      CENTS,
+    inputSchema: z.object({
+      accountName: z
+        .string()
+        .describe('Off-budget debt account name (e.g. Car Loan)'),
+      kind: z
+        .enum(['installment', 'revolving'])
+        .describe('installment loan or revolving credit'),
+      aprPercent: z
+        .number()
+        .min(0)
+        .describe('Annual percentage rate, e.g. 6.9 for 6.9%'),
+      plannedPaymentDollars: z
+        .number()
+        .positive()
+        .describe(
+          'Planned monthly payment in dollars (not cents), e.g. 300 for $300',
+        ),
+      paymentCategoryName: z
+        .string()
+        .describe('On-budget envelope used for payments'),
+      remainingTermMonths: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe('Optional remaining months on an installment loan'),
+    }),
+    execute: async ({
+      accountName,
+      kind,
+      aprPercent,
+      plannedPaymentDollars,
+      paymentCategoryName,
+      remainingTermMonths,
+    }) =>
+      proposeDebtProfile({
+        accountName,
+        kind,
+        aprPercent,
+        plannedPaymentDollars,
+        paymentCategoryName,
+        remainingTermMonths,
+      }),
+  }),
+
+  previewExtraDebtPayment: tool({
+    description:
+      'Preview how adding extra monthly dollars to one debt changes months and interest vs the stored planned payment. Requires a saved debt profile. Revolving debts assume no new charges. Envelope funding changes use previewReallocation (user confirms apply in UI).' +
+      CENTS,
+    inputSchema: z.object({
+      accountName: z.string().describe('Debt account name'),
+      extraPaymentDollars: z
+        .number()
+        .min(0)
+        .describe(
+          'Extra monthly payment in dollars on top of planned payment, e.g. 100 for $100',
+        ),
+    }),
+    execute: async ({ accountName, extraPaymentDollars }) =>
+      previewExtraDebtPayment(accountName, extraPaymentDollars),
+  }),
+
+  compareDebtStrategies: tool({
+    description:
+      'Compare current payments vs avalanche (highest APR first) vs snowball (lowest balance first) with a shared monthly extra payment across all complete debt profiles. Revolving debts assume no new charges.' +
+      CENTS,
+    inputSchema: z.object({
+      extraPaymentDollars: z
+        .number()
+        .min(0)
+        .describe(
+          'Shared extra monthly dollars applied to the focus debt, e.g. 200 for $200',
+        ),
+    }),
+    execute: async ({ extraPaymentDollars }) =>
+      compareDebtStrategies(extraPaymentDollars),
   }),
 };

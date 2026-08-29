@@ -1,10 +1,11 @@
-import type { ToolUIPart, UIMessage } from 'ai';
+import { isReasoningUIPart, type ToolUIPart, type UIMessage } from 'ai';
 
 import { isAdvisorToolPart } from '@/lib/advisor-tool-parts';
 import { hasVisibleChatContent } from '@/lib/advisor-message-parts';
 
 import type { CategorizationReviewCallbacks } from './advisor-tool-callbacks';
 import { MarkdownContent } from './MarkdownContent';
+import { ReasoningDisclosure } from './ReasoningDisclosure';
 import { ToolPart } from './ToolPart';
 
 type ChatMessageProps = {
@@ -57,6 +58,20 @@ export function ChatMessage({
                 <div key={`${message.id}-text-${index}`}>
                   <MarkdownContent content={part.text} />
                 </div>
+              );
+            }
+
+            if (!isUser && isReasoningUIPart(part)) {
+              if (!part.text.trim()) {
+                return null;
+              }
+
+              return (
+                <ReasoningDisclosure
+                  key={`${message.id}-reasoning-${index}`}
+                  text={part.text}
+                  isStreaming={part.state === 'streaming'}
+                />
               );
             }
 

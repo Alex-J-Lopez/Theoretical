@@ -5,6 +5,7 @@ import {
   dollarsToCents,
   formatCsvImportResultMessage,
   guessFieldMappings,
+  hasUsableCsvMappings,
   isCsvImportApplyFailure,
   looselyParseAmount,
   mergeCsvImportPrefs,
@@ -324,5 +325,29 @@ describe('formatCsvImportResultMessage', () => {
     ).toBe(
       'Imported 1 new, updated 0. Could not sync after import; transactions were saved.',
     );
+  });
+});
+
+describe('hasUsableCsvMappings', () => {
+  it('is false for a guessed mapping with no date or amount columns', () => {
+    expect(hasUsableCsvMappings(guessFieldMappings(['Foo', 'Bar', 'Baz']))).toBe(
+      false,
+    );
+  });
+
+  it('is true when date and amount are mapped', () => {
+    expect(
+      hasUsableCsvMappings(guessFieldMappings(['Date', 'Amount', 'Payee'])),
+    ).toBe(true);
+  });
+
+  it('is true when date and split inflow/outflow are mapped', () => {
+    expect(
+      hasUsableCsvMappings(guessFieldMappings(['Date', 'Debit', 'Credit'])),
+    ).toBe(true);
+  });
+
+  it('is false for null mappings', () => {
+    expect(hasUsableCsvMappings(null)).toBe(false);
   });
 });

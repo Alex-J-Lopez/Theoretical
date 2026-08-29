@@ -409,6 +409,67 @@ describe('buildMappedRows / toImportTransactions', () => {
     expect(resolved.rows[0].amountCents).toBe(-1250);
   });
 
+  it('does not re-guess unusable mappings when guessIfUnusable is false', () => {
+    const csv = `Date,Amount,Payee
+01/15/2024,-12.50,Coffee
+`;
+    const blank = resolveCsvImport(
+      csv,
+      {
+        delimiter: ',',
+        hasHeaderRow: true,
+        skipStartLines: 0,
+        skipEndLines: 0,
+        mappings: {
+          date: null,
+          amount: null,
+          payee: null,
+          notes: null,
+          inOut: null,
+          category: null,
+          outflow: null,
+          inflow: null,
+        },
+        parseDateFormat: 'mm dd yyyy',
+        flipAmount: false,
+        inOutMode: false,
+        outValue: '',
+      },
+      { guessIfUnusable: false },
+    );
+    expect(blank.mappings.date).toBeNull();
+    expect(blank.mappings.amount).toBeNull();
+    expect(hasUsableCsvMappings(blank.mappings)).toBe(false);
+
+    const staleNames = resolveCsvImport(
+      csv,
+      {
+        delimiter: ',',
+        hasHeaderRow: true,
+        skipStartLines: 0,
+        skipEndLines: 0,
+        mappings: {
+          date: 'field_1',
+          amount: 'field_2',
+          payee: 'field_3',
+          notes: null,
+          inOut: null,
+          category: null,
+          outflow: null,
+          inflow: null,
+        },
+        parseDateFormat: 'mm dd yyyy',
+        flipAmount: false,
+        inOutMode: false,
+        outValue: '',
+      },
+      { guessIfUnusable: false },
+    );
+    expect(staleNames.mappings.date).toBeNull();
+    expect(staleNames.mappings.amount).toBeNull();
+    expect(hasUsableCsvMappings(staleNames.mappings)).toBe(false);
+  });
+
   it('still maps separate Debit and Credit columns as split amounts', () => {
     const mappings = guessFieldMappings(['Date', 'Debit', 'Credit', 'Payee']);
     expect(mappings.outflow).toBe('Debit');

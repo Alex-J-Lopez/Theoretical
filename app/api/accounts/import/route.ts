@@ -29,7 +29,9 @@ export async function POST(request: Request) {
     await syncActual({ force: true });
     const saved = await getCsvImportPrefs(body.accountId);
     const merged = mergeCsvImportPrefs(saved, body.prefs);
-    const resolved = resolveCsvImport(body.csvText, merged);
+    const resolved = resolveCsvImport(body.csvText, merged, {
+      guessIfUnusable: false,
+    });
 
     if (!hasUsableCsvMappings(resolved.mappings)) {
       return Response.json(

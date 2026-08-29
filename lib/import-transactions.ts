@@ -8,6 +8,7 @@ import {
   type CsvDateFormat,
   type CsvFieldMapping,
   type CsvMappedRow,
+  type ResolveCsvImportOptions,
 } from './csv-import';
 import type {
   CsvImportApplyResult,
@@ -80,7 +81,7 @@ export async function previewCsvImport(
 export async function applyCsvImport(
   request: CsvImportRequest,
 ): Promise<CsvImportApplyResult> {
-  const { transactions } = prepare(request);
+  const { transactions } = prepare(request, { guessIfUnusable: false });
   if (transactions.length === 0) {
     return {
       added: [],
@@ -107,7 +108,10 @@ export async function applyCsvImport(
   };
 }
 
-function prepare(request: CsvImportRequest) {
+function prepare(
+  request: CsvImportRequest,
+  resolveOptions?: ResolveCsvImportOptions,
+) {
   const parseDateFormat: CsvDateFormat | null =
     request.prefs.parseDateFormat &&
     isCsvDateFormat(request.prefs.parseDateFormat)
@@ -116,17 +120,21 @@ function prepare(request: CsvImportRequest) {
 
   const { columns, rows } =
     request.prepared ??
-    resolveCsvImport(request.csvText, {
-      delimiter: request.prefs.delimiter || ',',
-      hasHeaderRow: request.prefs.hasHeaderRow,
-      skipStartLines: request.prefs.skipStartLines,
-      skipEndLines: request.prefs.skipEndLines,
-      mappings: request.prefs.mappings,
-      parseDateFormat,
-      flipAmount: request.prefs.flipAmount,
-      inOutMode: request.prefs.inOutMode,
-      outValue: request.prefs.outValue,
-    });
+    resolveCsvImport(
+      request.csvText,
+      {
+        delimiter: request.prefs.delimiter || ',',
+        hasHeaderRow: request.prefs.hasHeaderRow,
+        skipStartLines: request.prefs.skipStartLines,
+        skipEndLines: request.prefs.skipEndLines,
+        mappings: request.prefs.mappings,
+        parseDateFormat,
+        flipAmount: request.prefs.flipAmount,
+        inOutMode: request.prefs.inOutMode,
+        outValue: request.prefs.outValue,
+      },
+      resolveOptions,
+    );
 
   const transactions = toImportTransactions(rows).map(tx => ({
     ...tx,

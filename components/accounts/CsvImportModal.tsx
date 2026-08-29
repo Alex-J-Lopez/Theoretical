@@ -135,7 +135,7 @@ export function CsvImportModal({
   }
 
   async function handleImport() {
-    if (!prefs?.mappings) return;
+    if (!prefs || !preview || !hasUsableCsvMappings(prefs.mappings)) return;
     setBusy('import');
     setMessage(null);
     try {
@@ -165,6 +165,9 @@ export function CsvImportModal({
 
   function updatePrefs(patch: Partial<CsvImportPrefs>) {
     setPrefs(prev => (prev ? { ...prev, ...patch } : prev));
+    if ('delimiter' in patch || 'hasHeaderRow' in patch) {
+      setPreview(null);
+    }
   }
 
   function updateMapping(key: keyof CsvFieldMapping, value: string) {
@@ -446,7 +449,8 @@ export function CsvImportModal({
                 busy !== null ||
                 state.status !== 'ready' ||
                 !preview ||
-                preview.importableCount === 0
+                preview.importableCount === 0 ||
+                !hasUsableCsvMappings(prefs?.mappings)
               }
               className="flex-1 rounded-xl bg-foreground px-3 py-2.5 text-sm font-medium text-background disabled:opacity-40"
             >

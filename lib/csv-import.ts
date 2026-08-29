@@ -483,6 +483,25 @@ export type ResolvedCsvImport = {
   mappings: CsvFieldMapping;
 };
 
+export type ResolveCsvImportOptions = {
+  /**
+   * When true (default), guess date/amount if retained mappings are unusable.
+   * Apply must pass false so a write cannot ignore the current dropdowns.
+   */
+  guessIfUnusable?: boolean;
+};
+
+const EMPTY_CSV_FIELD_MAPPING: CsvFieldMapping = {
+  date: null,
+  amount: null,
+  payee: null,
+  notes: null,
+  inOut: null,
+  category: null,
+  outflow: null,
+  inflow: null,
+};
+
 /** Drops mapped columns that are not in the parsed CSV. */
 function retainKnownColumnMappings(
   mappings: CsvFieldMapping,
@@ -500,12 +519,16 @@ function retainKnownColumnMappings(
 }
 
 /**
- * Parses CSV once, guesses mappings when none are saved, and maps rows.
+ * Parses CSV once and maps rows.
+ * Guesses date/amount when saved mappings are missing or unusable, unless
+ * `guessIfUnusable` is false so apply honors the current mapping.
  */
 export function resolveCsvImport(
   csvText: string,
   options: BuildMappedRowsOptions,
+  resolveOptions: ResolveCsvImportOptions = {},
 ): ResolvedCsvImport {
+  const guessIfUnusable = resolveOptions.guessIfUnusable ?? true;
   const rawRows = parseCsvText(csvText, options);
   const { columns, records } = rowsToObjects(rawRows, options.hasHeaderRow);
   const retained = options.mappings
@@ -514,7 +537,9 @@ export function resolveCsvImport(
   const mappings: CsvFieldMapping =
     retained && hasUsableCsvMappings(retained)
       ? retained
-      : guessFieldMappings(columns, records[0]);
+      : guessIfUnusable
+        ? guessFieldMappings(columns, records[0])
+        : (retained ?? EMPTY_CSV_FIELD_MAPPING);
   return {
     columns,
     rows: mapRecords(records, { ...options, mappings }),

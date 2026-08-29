@@ -96,6 +96,19 @@ export function isCsvImportApplyFailure(result: {
 }
 
 /**
+ * True when mappings can produce importable rows (date plus an amount source).
+ */
+export function hasUsableCsvMappings(
+  mappings: CsvFieldMapping | null | undefined,
+): boolean {
+  if (!mappings) return false;
+  return Boolean(
+    mappings.date &&
+      (mappings.amount || mappings.inflow || mappings.outflow),
+  );
+}
+
+/**
  * Builds the import-complete status line, including rejected rows and sync issues.
  */
 export function formatCsvImportResultMessage(result: {
@@ -441,28 +454,74 @@ export function resolveAmountDollars(args: {
 }
 
 export type BuildMappedRowsOptions = CsvParseOptions & {
-  mappings: CsvFieldMapping;
-  parseDateFormat: CsvDateFormat | null;
+  mappings: CsvFieldMapping | null;
+  parseDateFormat: string | null;
   flipAmount: boolean;
   inOutMode: boolean;
   outValue: string;
 };
 
+export type ResolvedCsvImport = {
+  columns: string[];
+  rows: CsvMappedRow[];
+  mappings: CsvFieldMapping;
+};
+
+/**
+ * Parses CSV once, guesses mappings when none are saved, and maps rows.
+ */
+export function resolveCsvImport(
+  csvText: string,
+  options: BuildMappedRowsOptions,
+): ResolvedCsvImport {
+  const rawRows = parseCsvText(csvText, options);
+  const { columns, records } = rowsToObjects(rawRows, options.hasHeaderRow);
+  const mappings = options.mappings ?? guessFieldMappings(columns, records[0]);
+  return {
+    columns,
+    rows: mapRecords(records, { ...options, mappings }),
+    mappings,
+  };
+}
+
 /** Parses CSV text and maps rows into dates/amounts ready for import. */
 export function buildMappedRows(
   csvText: string,
-  options: BuildMappedRowsOptions,
+  options: BuildMappedRowsOptions & { mappings: CsvFieldMapping },
 ): { columns: string[]; rows: CsvMappedRow[] } {
-  const rawRows = parseCsvText(csvText, options);
-  const { columns, records } = rowsToObjects(rawRows, options.hasHeaderRow);
+  const resolved = resolveCsvImport(csvText, options);
+  return { columns: resolved.columns, rows: resolved.rows };
+}
+
+/** Filters mapped rows into Actual `importTransactions` payloads. */
+export function toImportTransactions(rows: CsvMappedRow[]): CsvImportTransaction[] {
+  const out: CsvImportTransaction[] = [];
+  for (const row of rows) {
+    if (row.error || !row.date || row.amountCents == null) continue;
+    const tx: CsvImportTransaction = {
+      date: row.date,
+      amount: row.amountCents,
+    };
+    if (row.payeeName) tx.payee_name = row.payeeName;
+    if (row.notes) tx.notes = row.notes;
+    out.push(tx);
+  }
+  return out;
+}
+
+function mapRecords(
+  records: Record<string, string>[],
+  options: BuildMappedRowsOptions & { mappings: CsvFieldMapping },
+): CsvMappedRow[] {
   const splitMode = !!(options.mappings.outflow || options.mappings.inflow);
 
-  const rows = records.map(record => {
+  return records.map(record => {
     const mapped = applyFieldMappings(record, options.mappings);
     const dateRaw = mapped.date;
-    const date = options.parseDateFormat
-      ? parseDate(dateRaw, options.parseDateFormat)
-      : parseDateAuto(dateRaw);
+    const date =
+      options.parseDateFormat && isCsvDateFormat(options.parseDateFormat)
+        ? parseDate(dateRaw, options.parseDateFormat)
+        : parseDateAuto(dateRaw);
 
     const dollars = resolveAmountDollars({
       amount: mapped.amount,
@@ -489,24 +548,6 @@ export function buildMappedRows(
       error,
     } satisfies CsvMappedRow;
   });
-
-  return { columns, rows };
-}
-
-/** Filters mapped rows into Actual `importTransactions` payloads. */
-export function toImportTransactions(rows: CsvMappedRow[]): CsvImportTransaction[] {
-  const out: CsvImportTransaction[] = [];
-  for (const row of rows) {
-    if (row.error || !row.date || row.amountCents == null) continue;
-    const tx: CsvImportTransaction = {
-      date: row.date,
-      amount: row.amountCents,
-    };
-    if (row.payeeName) tx.payee_name = row.payeeName;
-    if (row.notes) tx.notes = row.notes;
-    out.push(tx);
-  }
-  return out;
 }
 
 function applyFieldMappings(

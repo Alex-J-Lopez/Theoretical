@@ -2,11 +2,12 @@ import * as api from '@actual-app/api';
 
 import { ensureConnected } from './actual';
 import {
-  buildMappedRows,
   isCsvDateFormat,
+  resolveCsvImport,
   toImportTransactions,
   type CsvDateFormat,
   type CsvFieldMapping,
+  type CsvMappedRow,
 } from './csv-import';
 import type {
   CsvImportApplyResult,
@@ -20,6 +21,11 @@ export type CsvImportRequest = {
   prefs: Omit<CsvImportPrefs, 'accountId' | 'mappings'> & {
     mappings: CsvFieldMapping;
     parseDateFormat: string | null;
+  };
+  /** Skip a second CSV parse when the route already resolved rows. */
+  prepared?: {
+    columns: string[];
+    rows: CsvMappedRow[];
   };
 };
 
@@ -95,17 +101,19 @@ function prepare(request: CsvImportRequest) {
       ? request.prefs.parseDateFormat
       : null;
 
-  const { columns, rows } = buildMappedRows(request.csvText, {
-    delimiter: request.prefs.delimiter || ',',
-    hasHeaderRow: request.prefs.hasHeaderRow,
-    skipStartLines: request.prefs.skipStartLines,
-    skipEndLines: request.prefs.skipEndLines,
-    mappings: request.prefs.mappings,
-    parseDateFormat,
-    flipAmount: request.prefs.flipAmount,
-    inOutMode: request.prefs.inOutMode,
-    outValue: request.prefs.outValue,
-  });
+  const { columns, rows } =
+    request.prepared ??
+    resolveCsvImport(request.csvText, {
+      delimiter: request.prefs.delimiter || ',',
+      hasHeaderRow: request.prefs.hasHeaderRow,
+      skipStartLines: request.prefs.skipStartLines,
+      skipEndLines: request.prefs.skipEndLines,
+      mappings: request.prefs.mappings,
+      parseDateFormat,
+      flipAmount: request.prefs.flipAmount,
+      inOutMode: request.prefs.inOutMode,
+      outValue: request.prefs.outValue,
+    });
 
   const transactions = toImportTransactions(rows).map(tx => ({
     ...tx,

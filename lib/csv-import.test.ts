@@ -120,6 +120,33 @@ describe('resolveAmountDollars', () => {
     expect(resolveAmountDollars({ ...base, amount: '' })).toBeNull();
   });
 
+  it('keeps signed amounts when inOutMode is on but the type cell is missing', () => {
+    expect(
+      resolveAmountDollars({
+        amount: '-10',
+        inOut: null,
+        splitMode: false,
+        inOutMode: true,
+        outValue: 'debit',
+        flipAmount: false,
+      }),
+    ).toBe(-10);
+  });
+
+  it('uses split columns when inOutMode is on but the type cell is missing', () => {
+    expect(
+      resolveAmountDollars({
+        outflow: '25.00',
+        inflow: '',
+        inOut: '',
+        splitMode: true,
+        inOutMode: true,
+        outValue: 'debit',
+        flipAmount: false,
+      }),
+    ).toBe(-25);
+  });
+
   it('treats matching outValue as outflow and other values as inflow', () => {
     expect(
       resolveAmountDollars({

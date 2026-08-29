@@ -35,6 +35,25 @@ export async function previewCsvImport(
 ): Promise<CsvImportPreviewResult> {
   const { rows, columns, transactions } = prepare(request);
 
+  const previewRows = rows.map(r => ({
+    date: r.date,
+    amountCents: r.amountCents,
+    payeeName: r.payeeName,
+    notes: r.notes,
+    error: r.error,
+  }));
+  const errorCount = rows.filter(r => r.error).length;
+
+  if (transactions.length === 0) {
+    return {
+      columns,
+      rows: previewRows,
+      importableCount: 0,
+      errorCount,
+      dryRun: { added: [], updated: [], errors: [] },
+    };
+  }
+
   await ensureConnected();
   const dryRun = await api.importTransactions(request.accountId, transactions, {
     dryRun: true,
@@ -44,15 +63,9 @@ export async function previewCsvImport(
 
   return {
     columns,
-    rows: rows.map(r => ({
-      date: r.date,
-      amountCents: r.amountCents,
-      payeeName: r.payeeName,
-      notes: r.notes,
-      error: r.error,
-    })),
+    rows: previewRows,
     importableCount: transactions.length,
-    errorCount: rows.filter(r => r.error).length,
+    errorCount,
     dryRun: {
       added: dryRun.added ?? [],
       updated: dryRun.updated ?? [],

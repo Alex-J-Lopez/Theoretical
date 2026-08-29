@@ -83,6 +83,21 @@ export async function upsertDebtProfile(
 }
 
 /**
+ * Extra cents a reallocation should add to plannedPaymentCents.
+ * Only the portion that raises this month's budgeted amount above the
+ * stored plan counts — funding the existing payment returns 0.
+ */
+export function plannedPaymentIncreaseFromReallocation(
+  previousBudgeted: number,
+  nextBudgeted: number,
+  plannedPaymentCents: number,
+): number {
+  const alreadyOver = Math.max(0, previousBudgeted - plannedPaymentCents);
+  const afterOver = Math.max(0, nextBudgeted - plannedPaymentCents);
+  return Math.max(0, afterOver - alreadyOver);
+}
+
+/**
  * Increases plannedPaymentCents for a profile by deltaCents.
  * No-op (returns null) when no profile exists for accountId.
  */

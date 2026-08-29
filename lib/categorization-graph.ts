@@ -12,7 +12,7 @@ import {
   reviewCategoryWithLlm,
   type LlmReviewDecision,
 } from './categorization-llm';
-import { resolveMonth } from './month';
+import { monthFromDate, resolveMonth } from './month';
 import type {
   CategorizationBatch,
   CategorizationConfidence,
@@ -288,11 +288,12 @@ export async function runCategorizationGraph(
 /**
  * Re-enters the LLM review node for one rejected proposal.
  * Excluded category names are barred from keep/override results.
+ * History lookback is anchored to the transaction date's month.
  */
 export async function rerunLlmReview(
   input: SuggestCategoryRerunInput,
 ): Promise<TransactionCategorizationProposal> {
-  const month = resolveMonth();
+  const month = monthFromDate(input.date);
   const [{ expenseCategories, categoryIdByName }, historical] =
     await Promise.all([
       loadExpenseCategoryMap(),

@@ -10,6 +10,7 @@ import {
   getDebtProfile,
   getDebtProfilesPath,
   loadDebtProfiles,
+  plannedPaymentIncreaseFromReallocation,
   setDebtProfilesDataDirForTests,
   upsertDebtProfile,
 } from './debt-profiles';
@@ -75,6 +76,21 @@ describe('debt-profiles', () => {
 
     const missing = await bumpPlannedPayment('nope', 1_000);
     expect(missing).toBeNull();
+  });
+
+  it('only bumps planned payment for amounts above the stored plan', () => {
+    expect(
+      plannedPaymentIncreaseFromReallocation(0, 30_000, 30_000),
+    ).toBe(0);
+    expect(
+      plannedPaymentIncreaseFromReallocation(0, 40_000, 30_000),
+    ).toBe(10_000);
+    expect(
+      plannedPaymentIncreaseFromReallocation(20_000, 30_000, 30_000),
+    ).toBe(0);
+    expect(
+      plannedPaymentIncreaseFromReallocation(40_000, 45_000, 30_000),
+    ).toBe(5_000);
   });
 
   it('finds profile by payment category id', async () => {

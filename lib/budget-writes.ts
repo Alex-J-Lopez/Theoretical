@@ -4,6 +4,7 @@ import { ensureConnected, getBudgetForMonth } from './actual';
 import {
   bumpPlannedPayment,
   findProfileByPaymentCategory,
+  plannedPaymentIncreaseFromReallocation,
 } from './debt-profiles';
 import { syncActual } from './sync';
 import type { Cents } from './types';
@@ -39,7 +40,8 @@ export type ApplyFailure = { ok: false; error: string };
 
 /**
  * Moves budgeted amount between two envelopes via Actual setBudgetAmount.
- * When the destination is a debt payment envelope, bumps plannedPaymentCents.
+ * When the destination is a debt payment envelope, raises plannedPaymentCents
+ * only by the amount that budgeted now exceeds the stored plan.
  */
 export async function applyReallocation(
   args: ApplyReallocationArgs,
@@ -87,9 +89,17 @@ export async function applyReallocation(
   // secondary — failing them must not look like a failed apply (retry would
   // move the same cents a second time).
   await syncActualBestEffort();
-  const plannedPaymentBumped = debtProfile
-    ? await bumpPlannedPaymentBestEffort(debtProfile.accountId, amount)
-    : false;
+  const bumpCents = debtProfile
+    ? plannedPaymentIncreaseFromReallocation(
+        to.budgeted,
+        toBudgeted,
+        debtProfile.plannedPaymentCents,
+      )
+    : 0;
+  const plannedPaymentBumped =
+    debtProfile && bumpCents > 0
+      ? await bumpPlannedPaymentBestEffort(debtProfile.accountId, bumpCents)
+      : false;
 
   return {
     ok: true,

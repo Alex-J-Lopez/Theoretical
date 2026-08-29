@@ -2,7 +2,11 @@
 
 import { useEffect, useId, useState } from 'react';
 
-import { CSV_DATE_FORMATS, formatCsvImportResultMessage } from '@/lib/csv-import';
+import {
+  CSV_DATE_FORMATS,
+  formatCsvImportResultMessage,
+  hasUsableCsvMappings,
+} from '@/lib/csv-import';
 import { formatMoney } from '@/lib/money';
 import type {
   CsvFieldMapping,
@@ -88,6 +92,11 @@ export function CsvImportModal({
           prefs: previewResult.prefs,
           preview: previewResult.preview,
         });
+        if (!hasUsableCsvMappings(previewResult.prefs.mappings)) {
+          setMessage(
+            'Map Date and Amount, or Date plus Inflow/Outflow, then refresh preview.',
+          );
+        }
       } catch (err) {
         if (!cancelled) {
           setState({
@@ -113,6 +122,11 @@ export function CsvImportModal({
       const result = await runPreview(accountId, csvText, prefs);
       setPrefs(result.prefs);
       setPreview(result.preview);
+      if (!hasUsableCsvMappings(result.prefs.mappings)) {
+        setMessage(
+          'Map Date and Amount, or Date plus Inflow/Outflow, then refresh preview.',
+        );
+      }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Preview failed');
     } finally {

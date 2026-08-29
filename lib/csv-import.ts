@@ -405,8 +405,10 @@ export function resolveAmountDollars(args: {
 }): number | null {
   const { splitMode, inOutMode, outValue, flipAmount } = args;
   const value = { outflow: 0, inflow: 0 };
+  const useInOut =
+    inOutMode && typeof args.inOut === 'string' && args.inOut.trim() !== '';
 
-  if (splitMode && !inOutMode) {
+  if (splitMode && !useInOut) {
     const outflowParsed = parseAmountField(args.outflow, n => -Math.abs(n));
     const inflowParsed = parseAmountField(args.inflow, n => Math.abs(n));
     if (
@@ -429,7 +431,7 @@ export function resolveAmountDollars(args: {
     }
   }
 
-  if (inOutMode) {
+  if (useInOut) {
     const transactionValue = value.outflow || value.inflow;
     if (args.inOut === outValue) {
       value.outflow = -Math.abs(transactionValue);

@@ -26,6 +26,8 @@ export type LlmCategoryReviewResult = {
   decision: LlmReviewDecision;
   categoryName: string | null;
   rationale: string;
+  /** True when Lemonade failed and the result is an unverified fallback. */
+  fallback?: boolean;
 };
 
 const reviewSchema = z.object({
@@ -200,11 +202,13 @@ function fallbackReview(
       decision: 'keep',
       categoryName: historyAllowed,
       rationale: 'LLM review unavailable; kept history proposal.',
+      fallback: true,
     };
   }
   return {
     decision: 'none',
     categoryName: null,
     rationale: 'LLM review unavailable and no history proposal.',
+    fallback: true,
   };
 }

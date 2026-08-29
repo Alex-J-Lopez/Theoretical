@@ -6,6 +6,7 @@ import {
   fetchHistoricalExpenseTransactions,
   getUncategorizedTransactions,
 } from './advisor-data';
+import { resolveKeepOutcome } from './categorization-confidence';
 import {
   matchExpenseCategory,
   reviewCategoryWithLlm,
@@ -48,6 +49,7 @@ type CategorizationTxState = {
     decision: LlmReviewDecision;
     categoryName: string | null;
     rationale: string;
+    fallback?: boolean;
   } | null;
   final: TransactionCategorizationProposal | null;
 };
@@ -156,10 +158,10 @@ function resolveFinal(
   } satisfies Partial<TransactionCategorizationProposal>;
 
   if (state.llm.decision === 'keep' && historyName && historyId) {
-    const confidence =
-      state.history.confidence === 'low' || state.history.confidence === 'none'
-        ? ('medium' as const)
-        : state.history.confidence;
+    const { confidence, needsUserInput } = resolveKeepOutcome(
+      state.history.confidence,
+      { fallback: state.llm.fallback },
+    );
 
     return {
       ...base,
@@ -168,7 +170,7 @@ function resolveFinal(
       confidence,
       source: 'history',
       historyWas: null,
-      needsUserInput: false,
+      needsUserInput,
       rationale: state.llm.rationale || state.history.rationale,
     };
   }
@@ -349,10 +351,9 @@ export async function suggestCategoryWithGraph(
   });
 
   if (llm.decision === 'keep' && history.suggestedCategoryName) {
-    const confidence =
-      history.confidence === 'low' || history.confidence === 'none'
-        ? 'medium'
-        : history.confidence;
+    const { confidence } = resolveKeepOutcome(history.confidence, {
+      fallback: llm.fallback,
+    });
     return {
       payee: payeeName,
       suggestedCategory: history.suggestedCategoryName,

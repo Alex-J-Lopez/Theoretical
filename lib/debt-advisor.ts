@@ -33,9 +33,7 @@ export async function getDebtProfilesSummary(): Promise<DebtProfilesSummary> {
     loadDebtProfiles(),
   ]);
 
-  const debtAccounts = accounts.filter(
-    account => account.offbudget && account.balance < 0,
-  );
+  const debtAccounts = accounts.filter(isOffBudgetDebtAccount);
 
   const debts: DebtProfileStatus[] = debtAccounts.map(account => {
     const profile = file.profiles[account.id] ?? null;
@@ -339,7 +337,7 @@ function findDebtAccount(
     return { error: 'Account name is required.' };
   }
 
-  const candidates = accounts.filter(a => a.offbudget);
+  const candidates = accounts.filter(isOffBudgetDebtAccount);
   const exact = candidates.find(a => a.name.toLowerCase() === query);
   if (exact) {
     return { account: exact };
@@ -362,7 +360,18 @@ function findDebtAccount(
     .map(a => a.name);
 
   return {
-    error: `No off-budget account found matching "${accountName}".`,
+    error: `No off-budget debt account found matching "${accountName}".`,
     suggestions: suggestions.length > 0 ? suggestions : undefined,
   };
+}
+
+/**
+ * Off-budget accounts with a negative balance (amount owed).
+ * Positive/zero off-budget accounts are not debts.
+ */
+export function isOffBudgetDebtAccount(account: {
+  offbudget?: boolean;
+  balance: number;
+}): boolean {
+  return Boolean(account.offbudget) && account.balance < 0;
 }

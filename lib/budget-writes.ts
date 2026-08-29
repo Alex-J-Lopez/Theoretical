@@ -67,16 +67,29 @@ export async function applyReallocation(
   const fromBudgeted = from.budgeted - amount;
   const toBudgeted = to.budgeted + amount;
 
-  await api.setBudgetAmount(budget.month, from.id, fromBudgeted);
-  await api.setBudgetAmount(budget.month, to.id, toBudgeted);
-  await syncActual({ force: true });
-
-  let plannedPaymentBumped = false;
+  // Look up the debt profile before mutating Actual so a later lookup
+  // failure cannot hide a successful envelope write from the confirm card.
   const debtProfile = await findProfileByPaymentCategory(to.id);
-  if (debtProfile) {
-    await bumpPlannedPayment(debtProfile.accountId, amount);
-    plannedPaymentBumped = true;
+
+  await api.setBudgetAmount(budget.month, from.id, fromBudgeted);
+  try {
+    await api.setBudgetAmount(budget.month, to.id, toBudgeted);
+  } catch (err) {
+    try {
+      await api.setBudgetAmount(budget.month, from.id, from.budgeted);
+    } catch {
+      // Prefer the destination write error; source may already have moved.
+    }
+    throw err;
   }
+
+  // Actual amounts are already committed. Sync / planned-payment bump are
+  // secondary — failing them must not look like a failed apply (retry would
+  // move the same cents a second time).
+  await syncActualBestEffort();
+  const plannedPaymentBumped = debtProfile
+    ? await bumpPlannedPaymentBestEffort(debtProfile.accountId, amount)
+    : false;
 
   return {
     ok: true,
@@ -118,7 +131,7 @@ export async function applyCoverOverspending(
 
   const newBudgeted = envelope.budgeted + amountNeeded;
   await api.setBudgetAmount(budget.month, envelope.id, newBudgeted);
-  await syncActual({ force: true });
+  await syncActualBestEffort();
 
   return {
     ok: true,
@@ -126,4 +139,32 @@ export async function applyCoverOverspending(
     amountApplied: amountNeeded,
     toBudgetAfter: toBudget - amountNeeded,
   };
+}
+
+/**
+ * Syncs after a successful setBudgetAmount. Errors are swallowed so the
+ * confirm card can treat the write as applied instead of offering a retry.
+ */
+async function syncActualBestEffort(): Promise<void> {
+  try {
+    await syncActual({ force: true });
+  } catch {
+    // Local Actual already has the new amounts.
+  }
+}
+
+/**
+ * Bumps a stored debt planned payment after a successful reallocation.
+ * Returns false when the file write fails so the HTTP response stays ok.
+ */
+async function bumpPlannedPaymentBestEffort(
+  accountId: string,
+  amount: number,
+): Promise<boolean> {
+  try {
+    await bumpPlannedPayment(accountId, amount);
+    return true;
+  } catch {
+    return false;
+  }
 }

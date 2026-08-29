@@ -107,10 +107,14 @@ function CategorizationRow({
   onConfirm: () => void;
   onReject: () => void;
 }) {
-  const canAct =
-    rowState.status === 'pending' &&
-    proposal.suggestedCategoryId &&
+  const actionsVisible =
+    rowState.status === 'pending' || rowState.status === 'error';
+  const canConfirm =
+    actionsVisible &&
+    Boolean(proposal.suggestedCategoryId) &&
     !proposal.needsUserInput;
+  /** Reject stays available after a failed re-suggest so the user can retry. */
+  const canReject = canConfirm || rowState.status === 'error';
 
   return (
     <div className="rounded-xl border border-border bg-background px-3 py-3">
@@ -169,24 +173,28 @@ function CategorizationRow({
         </p>
       )}
 
-      {canAct && (
+      {canConfirm || canReject ? (
         <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="flex-1 rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-          >
-            Confirm
-          </button>
-          <button
-            type="button"
-            onClick={onReject}
-            className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-border/30"
-          >
-            Reject
-          </button>
+          {canConfirm ? (
+            <button
+              type="button"
+              onClick={onConfirm}
+              className="flex-1 rounded-lg bg-mint px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+            >
+              Confirm
+            </button>
+          ) : null}
+          {canReject ? (
+            <button
+              type="button"
+              onClick={onReject}
+              className="flex-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-border/30"
+            >
+              {rowState.status === 'error' ? 'Try again' : 'Reject'}
+            </button>
+          ) : null}
         </div>
-      )}
+      ) : null}
 
       {rowState.status === 'pending' && proposal.needsUserInput && (
         <p className="mt-2 text-xs text-muted">

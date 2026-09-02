@@ -10,8 +10,7 @@ type EnvelopeRowProps = {
   envelope: Envelope;
   /**
    * 'row' renders the compact list row (chat / generative widgets); 'card'
-   * renders the mobile budget-tab card with icon chip and progress bar and
-   * falls back to the row on wide screens.
+   * renders the budget-tab card with icon chip and progress bar.
    */
   variant?: 'row' | 'card';
 };
@@ -32,12 +31,12 @@ function EnvelopeRowView({ envelope }: EnvelopeRowProps) {
       </div>
       <div className="shrink-0 text-right">
         <p className="text-sm font-medium tabular-nums text-foreground">
-          {formatMoney(envelope.budgeted)}
+          {formatMoney(envelope.budgeted)} budgeted
         </p>
         <p
           className={`text-xs tabular-nums ${isOverspent ? 'text-negative' : 'text-mint'}`}
         >
-          {formatMoney(envelope.balance)} left
+          {formatMoney(envelope.balance)} balance
         </p>
       </div>
     </div>
@@ -47,9 +46,7 @@ function EnvelopeRowView({ envelope }: EnvelopeRowProps) {
 /** Card-style envelope layout for the budget tab: icon, bar, spent/left. */
 function EnvelopeCardView({ envelope }: EnvelopeRowProps) {
   const isOverspent = envelope.balance < 0;
-  const usedRatio =
-    envelope.budgeted > 0 ? envelope.spent / envelope.budgeted : 0;
-
+  const usedRatio = (-1*envelope.spent) / envelope.budgeted;
   return (
     <div
       className={`rounded-2xl p-4 ${isOverspent ? 'bg-negative/5' : 'bg-card'}`}
@@ -60,17 +57,17 @@ function EnvelopeCardView({ envelope }: EnvelopeRowProps) {
           {envelope.name}
         </p>
         <p className="shrink-0 font-mono text-sm font-medium tabular-nums text-foreground">
-          {formatMoney(envelope.budgeted)}
+          Budgeted: {formatMoney(envelope.budgeted)}
         </p>
       </div>
 
-      <div className="mt-3">
+      {!Number.isNaN(usedRatio) && (<div className="mt-3">
         <ProgressBar
           value={usedRatio}
-          fillClassName={isOverspent ? 'bg-negative' : 'bg-mint'}
+          fillClassName={envelope.balance === 0? 'bg-blue-500' : isOverspent ? 'bg-negative' : 'bg-mint'}
           className="h-1"
         />
-      </div>
+      </div>)}
 
       <div className="mt-2 flex items-center justify-between">
         <p className="text-xs text-muted">
@@ -79,7 +76,7 @@ function EnvelopeCardView({ envelope }: EnvelopeRowProps) {
         <p
           className={`text-xs tabular-nums ${isOverspent ? 'text-negative' : 'text-mint'}`}
         >
-          Left: {formatMoney(envelope.balance)}
+          Balance: {formatMoney(envelope.balance)}
         </p>
       </div>
     </div>
@@ -89,16 +86,7 @@ function EnvelopeCardView({ envelope }: EnvelopeRowProps) {
 /** Single envelope showing budgeted, spent, and remaining balance. */
 export function EnvelopeRow({ envelope, variant = 'row' }: EnvelopeRowProps) {
   if (variant === 'card') {
-    return (
-      <>
-        <div className="md:hidden">
-          <EnvelopeCardView envelope={envelope} />
-        </div>
-        <div className="hidden md:block">
-          <EnvelopeRowView envelope={envelope} />
-        </div>
-      </>
-    );
+    return <EnvelopeCardView envelope={envelope} />;
   }
 
   const isOverspent = envelope.balance < 0;
@@ -126,17 +114,5 @@ export function EnvelopeRow({ envelope, variant = 'row' }: EnvelopeRowProps) {
         </p>
       </div>
     </>
-  );
-}
-
-/** Column headers for envelope tables on wide screens. */
-export function EnvelopeTableHeader() {
-  return (
-    <div className="hidden grid-cols-[minmax(0,1fr)_6rem_6rem_6rem] gap-3 border-b border-border px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted md:grid">
-      <span>Category</span>
-      <span className="text-right">Budgeted</span>
-      <span className="text-right">Spent</span>
-      <span className="text-right">Left</span>
-    </div>
   );
 }

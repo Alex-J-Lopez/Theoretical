@@ -8,9 +8,9 @@ import { ProgressBar } from './ProgressBar';
 type BudgetSummaryProps = {
   summary: BudgetSummary;
   /**
-   * 'compact' renders the stat-card layout; 'hero' renders the mobile hero
-   * cards (Left to Assign / Total Budgeted with progress bar) and falls back
-   * to the stacked stat cards on wide screens.
+   * 'compact' renders the stat-card layout; 'hero' renders the hero cards
+   * (Left to Assign / Total Budgeted with progress bar) — the budget-tab
+   * look on mobile and desktop.
    */
   variant?: 'compact' | 'hero';
 };
@@ -84,39 +84,35 @@ export function BudgetSummaryCards({
     return <SummaryStack summary={summary} />;
   }
 
-  const spentRatio =
-    summary.totalBudgeted > 0 ? summary.totalSpent / summary.totalBudgeted : 0;
+  const spentRatio = summary.totalSpent / summary.totalBudgeted;
 
   return (
-    <>
-      <div className="flex flex-col gap-3 md:hidden">
-        <HeroCard label="Left to Assign" amount={summary.toBudget} />
-        <HeroCard label="Total Budgeted" amount={summary.totalBudgeted}>
-          <div className="mt-3 flex items-end justify-between">
-            <div>
-              <p className="text-xs text-muted">Total Spent</p>
-              <p className="text-sm tabular-nums text-foreground">
-                {formatMoney(summary.totalSpent)}
-              </p>
-            </div>
-            <div className="text-right">
-              <p className="text-xs text-muted">Remaining</p>
-              <p
-                className={`text-sm tabular-nums ${summary.totalBalance < 0 ? 'text-negative' : 'text-mint'}`}
-              >
-                {formatMoney(summary.totalBalance)}
-              </p>
-            </div>
+    <div className="flex flex-col gap-3">
+      <HeroCard label="Left to Assign" amount={summary.toBudget} />
+      <HeroCard label="Total Budgeted" amount={(-1*summary.totalBudgeted)}>
+        <div className="mt-3 flex items-end justify-between">
+          <div>
+            <p className="text-xs text-muted">Total Spent</p>
+            <p className="text-sm tabular-nums text-foreground">
+              {formatMoney(summary.totalSpent)}
+            </p>
           </div>
-          <div className="mt-2">
-            <ProgressBar value={spentRatio} />
+          <div className="text-right">
+            <p className="text-xs text-muted">Balance</p>
+            <p
+              className={`text-sm tabular-nums ${(-1*summary.totalBudgeted) < 0 ? 'text-negative' : 'text-mint'}`}
+            >
+              {formatMoney((-1*summary.totalBudgeted))}
+            </p>
           </div>
-        </HeroCard>
-      </div>
-
-      <div className="hidden md:block">
-        <SummaryStack summary={summary} />
-      </div>
-    </>
+        </div>
+        <div className="mt-2">
+          <ProgressBar 
+            value={spentRatio} 
+            fillClassName={spentRatio > 1 ? 'bg-red-500' : spentRatio < 0 ? 'bg-negative' : 'bg-mint'}
+          />
+        </div>
+      </HeroCard>
+    </div>
   );
 }

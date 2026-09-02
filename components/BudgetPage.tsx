@@ -12,7 +12,7 @@ import {
 
 import { AppShell, pageHeaderClassName, pageMainClassName, pageTitleClassName } from '@/components/AppShell';
 import { BudgetSummaryCards } from './BudgetSummary';
-import { EnvelopeRow, EnvelopeTableHeader } from './EnvelopeRow';
+import { EnvelopeRow } from './EnvelopeRow';
 
 type BudgetState =
   | { status: 'loading' }
@@ -152,12 +152,10 @@ export function BudgetPage() {
         )}
 
         {state.status === 'ready' && (
-          <div className="md:grid md:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] md:items-start md:gap-8">
-            <aside className="md:sticky md:top-0">
-              <BudgetSummaryCards summary={state.data.summary} variant="hero" />
-            </aside>
+          <div className="flex flex-col">
+            <BudgetSummaryCards summary={state.data.summary} variant="hero" />
 
-            <div className="mt-4 md:hidden">
+            <div className="mt-4">
               <h2 className="text-lg font-semibold text-foreground">
                 Envelopes
               </h2>
@@ -183,31 +181,6 @@ export function BudgetPage() {
                   </p>
                 )}
               </div>
-            </div>
-
-            <div className="hidden flex-col gap-3 md:grid">
-              {groupEnvelopes(state.data).map(group => (
-                <section
-                  key={group.name}
-                  className="overflow-hidden rounded-xl bg-card"
-                >
-                  <h2 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted md:text-sm">
-                    {group.name}
-                  </h2>
-                  <EnvelopeTableHeader />
-                  <div className="divide-y divide-border">
-                    {group.envelopes.map(envelope => (
-                      <EnvelopeRow key={envelope.id} envelope={envelope} />
-                    ))}
-                  </div>
-                </section>
-              ))}
-
-              {state.data.envelopes.length === 0 && (
-                <p className="py-8 text-center text-sm text-muted">
-                  No expense categories found.
-                </p>
-              )}
             </div>
           </div>
         )}

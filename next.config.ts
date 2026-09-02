@@ -26,6 +26,7 @@ const nextConfig: NextConfig = {
     'better-sqlite3',
   ],
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
+  devIndicators: false,
 };
 
 export default nextConfig;

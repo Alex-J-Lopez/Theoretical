@@ -25,8 +25,11 @@ export function EnvelopeCard({ envelope }: EnvelopeDisplayProps) {
         <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
           {envelope.name}
         </p>
-        <p className="shrink-0 font-mono text-sm font-medium tabular-nums text-foreground">
-          Budgeted: {formatMoney(envelope.budgeted)}
+        <p className="shrink-0 font-mono text-sm font-medium tabular-nums">
+          <span className="text-foreground">Balance:</span>{' '}
+          <span className={isOverspent ? 'text-negative' : 'text-mint'}>
+            {formatMoney(envelope.balance)}
+          </span>
         </p>
       </div>
 
@@ -51,9 +54,9 @@ export function EnvelopeCard({ envelope }: EnvelopeDisplayProps) {
           Spent: {formatMoney(envelope.spent)}
         </p>
         <p
-          className={`text-xs tabular-nums ${isOverspent ? 'text-negative' : 'text-mint'}`}
+          className={`text-xs tabular-nums text-foreground`}
         >
-          Balance: {formatMoney(envelope.balance)}
+          Budgeted: {formatMoney(envelope.budgeted)}
         </p>
       </div>
     </div>

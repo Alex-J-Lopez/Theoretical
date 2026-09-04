@@ -1,24 +1,13 @@
 import * as api from '@actual-app/api';
 
+import {
+  mapBudgetGroupsToEnvelopes,
+  type BudgetGroupInput,
+} from './budget-envelopes';
 import { resolveMonth } from './month';
-import type { BudgetData, Envelope } from './types';
+import type { BudgetData } from './types';
 
 export type { BudgetData, BudgetSummary, Envelope } from './types';
-
-type BudgetCategory = {
-  id: string;
-  name: string;
-  budgeted?: number;
-  spent?: number;
-  balance?: number;
-};
-
-type BudgetGroup = {
-  id: string;
-  name: string;
-  is_income?: boolean;
-  categories?: BudgetCategory[];
-};
 
 let ready: Promise<void> | null = null;
 
@@ -76,21 +65,8 @@ export async function getBudgetForMonth(month?: string): Promise<BudgetData> {
 
   const resolvedMonth = resolveMonth(month);
   const raw = await api.getBudgetMonth(resolvedMonth);
-  const groups = raw.categoryGroups as BudgetGroup[];
-
-  const envelopes: Envelope[] = groups
-    .filter(group => !group.is_income)
-    .flatMap(group =>
-      (group.categories ?? []).map(cat => ({
-        id: cat.id,
-        name: cat.name,
-        groupId: group.id,
-        groupName: group.name,
-        budgeted: cat.budgeted ?? 0,
-        spent: cat.spent ?? 0,
-        balance: cat.balance ?? 0,
-      })),
-    );
+  const groups = raw.categoryGroups as BudgetGroupInput[];
+  const envelopes = mapBudgetGroupsToEnvelopes(groups);
 
   return {
     month: resolvedMonth,

@@ -7,7 +7,7 @@ import type {
   TransactionItem,
 } from '@/lib/types';
 
-import { EnvelopeRow } from '@/components/EnvelopeRow';
+import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
 
 /** Formats category or transfer label for transaction list rows. */
 function transactionCategorySuffix(tx: TransactionItem): string {
@@ -140,7 +140,7 @@ export function CategoryTransactionsCard({
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-xl bg-card">
-        <EnvelopeRow envelope={data.envelope} />
+        <EnvelopeListRow envelope={data.envelope} />
       </div>
       <TransactionFeed
         transactions={data.transactions}

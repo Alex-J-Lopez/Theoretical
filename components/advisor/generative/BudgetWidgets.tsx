@@ -2,7 +2,7 @@ import { formatMoney } from '@/lib/money';
 import type { BudgetData } from '@/lib/types';
 
 import { BudgetSummaryCards } from '@/components/BudgetSummary';
-import { EnvelopeRow } from '@/components/EnvelopeRow';
+import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
 
 /** Renders getBudgetOverview tool output with summary cards and envelope lists. */
 export function BudgetOverviewResult({ data }: { data: BudgetData }) {
@@ -18,7 +18,7 @@ export function BudgetOverviewResult({ data }: { data: BudgetData }) {
           </h3>
           <div className="divide-y divide-border">
             {overspent.map(envelope => (
-              <EnvelopeRow key={envelope.id} envelope={envelope} />
+              <EnvelopeListRow key={envelope.id} envelope={envelope} />
             ))}
           </div>
         </div>
@@ -29,7 +29,7 @@ export function BudgetOverviewResult({ data }: { data: BudgetData }) {
         </h3>
         <div className="divide-y divide-border">
           {data.envelopes.slice(0, 8).map(envelope => (
-            <EnvelopeRow key={envelope.id} envelope={envelope} />
+            <EnvelopeListRow key={envelope.id} envelope={envelope} />
           ))}
         </div>
         {data.envelopes.length > 8 && (
@@ -51,7 +51,7 @@ export function EnvelopeStatusResult({
   if (result.found) {
     return (
       <div className="overflow-hidden rounded-xl bg-card">
-        <EnvelopeRow envelope={result.envelope} />
+        <EnvelopeListRow envelope={result.envelope} />
       </div>
     );
   }
@@ -121,7 +121,7 @@ export function OverspendingAlert({
       <div className="overflow-hidden rounded-xl bg-card">
         <div className="divide-y divide-border">
           {data.envelopes.map(envelope => (
-            <EnvelopeRow key={envelope.id} envelope={envelope} />
+            <EnvelopeListRow key={envelope.id} envelope={envelope} />
           ))}
         </div>
       </div>

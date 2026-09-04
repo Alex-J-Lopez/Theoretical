@@ -12,7 +12,7 @@ import {
 
 import { AppShell, pageHeaderClassName, pageMainClassName, pageTitleClassName } from '@/components/AppShell';
 import { BudgetSummaryCards } from './BudgetSummary';
-import { EnvelopeRow } from './EnvelopeRow';
+import { EnvelopeCard } from '@/components/envelope/EnvelopeCard';
 
 type BudgetState =
   | { status: 'loading' }
@@ -166,11 +166,7 @@ export function BudgetPage() {
                       {group.name}
                     </h3>
                     {group.envelopes.map(envelope => (
-                      <EnvelopeRow
-                        key={envelope.id}
-                        envelope={envelope}
-                        variant="card"
-                      />
+                      <EnvelopeCard key={envelope.id} envelope={envelope} />
                     ))}
                   </section>
                 ))}

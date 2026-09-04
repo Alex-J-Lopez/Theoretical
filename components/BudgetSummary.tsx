@@ -90,9 +90,15 @@ export function BudgetSummaryCards({
     <div className="flex flex-col gap-3">
       <HeroCard label="Left to Assign" amount={summary.toBudget} />
       <HeroCard label="Total Budgeted" amount={(-1*summary.totalBudgeted)}>
+        <div className="mt-2">
+          <ProgressBar 
+            value={spentRatio} 
+            fillClassName={spentRatio > 1 ? 'bg-red-500' : spentRatio < 0 ? 'bg-negative' : 'bg-mint'}
+          />
+        </div>
         <div className="mt-3 flex items-end justify-between">
           <div>
-            <p className="text-xs text-muted">Total Spent</p>
+            <p className="text-xs text-muted">Spent</p>
             <p className="text-sm tabular-nums text-foreground">
               {formatMoney(summary.totalSpent)}
             </p>
@@ -106,12 +112,7 @@ export function BudgetSummaryCards({
             </p>
           </div>
         </div>
-        <div className="mt-2">
-          <ProgressBar 
-            value={spentRatio} 
-            fillClassName={spentRatio > 1 ? 'bg-red-500' : spentRatio < 0 ? 'bg-negative' : 'bg-mint'}
-          />
-        </div>
+        
       </HeroCard>
     </div>
   );

@@ -46,7 +46,7 @@ function EnvelopeRowView({ envelope }: EnvelopeRowProps) {
 /** Card-style envelope layout for the budget tab: icon, bar, spent/left. */
 function EnvelopeCardView({ envelope }: EnvelopeRowProps) {
   const isOverspent = envelope.balance < 0;
-  const usedRatio = (-1*envelope.spent) / envelope.budgeted;
+  const usedRatio = (-1*envelope.spent) / envelope.balance;
   return (
     <div
       className={`rounded-2xl p-4 ${isOverspent ? 'bg-negative/5' : 'bg-card'}`}

@@ -21,13 +21,14 @@ Human-oriented setup docs: [README.md](./README.md). Env reference: [.env.exampl
 | Piece | Role |
 |-------|------|
 | **Budget** (`/`) | Current-month envelope view from Actual |
+| **Accounts** (`/accounts`) | Vault of open accounts; `/accounts/[id]` for detail + CSV import |
 | **Advisor** (`/advisor`) | Streaming chat via Vercel AI SDK + Lemonade |
 | **API routes** | Server-only bridge to Actual and the LLM |
 | **`.data/`** | Local SQLite cache after `downloadBudget` (gitignored) |
 
-**Implemented:** budget page, advisor chat with tool calling + generative UI, Budget/Advisor nav.
+**Implemented:** budget page, accounts vault + detail (CSV import per account), advisor chat with tool calling + generative UI, Budget/Accounts/Advisor/Generative nav.
 
-**Not implemented yet:** accounts/vault page, insights page, full Figma bottom nav, generic chat `setBudgetAmount` tool, MCP server, auth/multi-user, conversation persistence (tool parts).
+**Not implemented yet:** insights page, full Figma bottom nav, generic chat `setBudgetAmount` tool, MCP server, auth/multi-user, conversation persistence (tool parts).
 
 **Implemented writes:** categorization apply; reallocation/cover confirm-card apply; Theoretical debt profiles + payoff simulation tools.
 
@@ -67,11 +68,13 @@ Copy `.env.example` → `.env.local` before running. Restart `npm run dev` after
 flowchart TB
   subgraph browser [Browser]
     BudgetPage["/ BudgetPage"]
+    AccountsPage["/accounts AccountsPage"]
     AdvisorPage["/advisor AdvisorPage"]
   end
 
   subgraph nextApi [Next.js API routes]
     BudgetAPI["GET /api/budget"]
+    AccountsAPI["GET /api/accounts"]
     ChatAPI["POST /api/chat"]
     ConnectAPI["POST /api/connect"]
   end
@@ -88,8 +91,10 @@ flowchart TB
   end
 
   BudgetPage --> BudgetAPI
+  AccountsPage --> AccountsAPI
   AdvisorPage --> ChatAPI
   BudgetAPI --> Actual
+  AccountsAPI --> Actual
   ChatAPI --> Actual
   ChatAPI --> Tools
   ChatAPI --> Lemonade
@@ -144,12 +149,16 @@ LLM system prompts (`lib/advisor-prompt.ts`, `lib/generative-prompt.ts`) and too
 ```
 app/
   layout.tsx, globals.css, page.tsx
+  accounts/page.tsx, accounts/[id]/page.tsx
   advisor/page.tsx
   api/budget/route.ts    # GET
+  api/accounts/route.ts  # GET vault
+  api/accounts/[id]/route.ts
   api/chat/route.ts      # POST stream
   api/connect/route.ts   # POST reconnect
 components/
-  BudgetPage.tsx, BudgetSummary.tsx, EnvelopeRow.tsx, AppNav.tsx
+  BudgetPage.tsx, AccountsPage.tsx, BudgetSummary.tsx, AppNav.tsx
+  accounts/             # AccountVaultView, AccountDetailView, CsvImportModal
   advisor/               # AdvisorPage, ChatMessage, ChatInput, ToolPart, …
 lib/
   actual.ts              # Actual singleton + getCurrentMonthBudget
@@ -166,7 +175,7 @@ Path alias: `@/*` → project root.
 
 - Mobile-first shell: `max-w-[430px]` centered column
 - Design tokens in `app/globals.css`: `--mint`, `--card`, `--negative`, etc.
-- Bottom nav: `AppNav` — Budget (`/`) and Advisor (`/advisor`) only
+- Bottom nav: `AppNav` — Budget (`/`), Accounts (`/accounts`), Advisor (`/advisor`), Generative (`/generative`)
 - Reuse `EnvelopeRow` and `BudgetSummaryCards` in both budget page and advisor tool results
 - Client components: `'use client'` where hooks/fetch/`useChat` are used
 - Add **function-level JSDoc** on new exports and non-obvious helpers

@@ -51,6 +51,30 @@ type CategoryEntity = {
   is_income?: boolean;
   group_id?: string;
 };
+type ActualTransaction = {
+  id: string;
+  date: string;
+  amount: number;
+  payee?: string | null;
+  imported_payee?: string | null;
+  category?: string | null;
+  account?: string;
+  is_parent?: boolean;
+  tombstone?: boolean;
+  starting_balance_flag?: boolean;
+  transfer_id?: string | null;
+};
+type TransactionLookupMaps = {
+  payeeMap: Map<string, string>;
+  categoryMap: Map<string, string>;
+  accountMap: Map<string, string>;
+  transferPayeeTargets: Map<string, string>;
+  accountOffbudget: Map<string, boolean>;
+};
+
+/** Wide range so Actual returns the full ledger for an account. */
+const ACCOUNT_LEDGER_START = '1970-01-01';
+const ACCOUNT_LEDGER_END = '2100-12-31';
 
 /**
  * Finds an envelope by name using exact, partial, and fuzzy token matching.
@@ -175,18 +199,63 @@ export function isNonCategorizableTransfer(
   return Boolean(tx.transfer_id);
 }
 
+/** Maps a raw Actual transaction into a display detail, or null when skipped. */
+function toTransactionDetail(
+  tx: ActualTransaction,
+  account: AccountEntity,
+  maps: TransactionLookupMaps,
+): TransactionDetail | null {
+  if (tx.is_parent || tx.tombstone || tx.starting_balance_flag) {
+    return null;
+  }
+
+  const payee =
+    (tx.payee && maps.payeeMap.get(tx.payee)) ||
+    tx.imported_payee ||
+    'Unknown payee';
+
+  return {
+    id: tx.id,
+    date: tx.date,
+    payee,
+    amount: tx.amount,
+    categoryName: tx.category ? maps.categoryMap.get(tx.category) ?? null : null,
+    accountName: maps.accountMap.get(tx.account ?? account.id) ?? 'Unknown account',
+    accountId: account.id,
+    payeeId: tx.payee ?? null,
+    isTransfer: isNonCategorizableTransfer(
+      tx,
+      account,
+      maps.transferPayeeTargets,
+      maps.accountOffbudget,
+    ),
+  };
+}
+
+/** Builds payee/category/account lookup maps for transaction labeling. */
+async function getTransactionLookupMaps(
+  accounts: AccountEntity[],
+): Promise<TransactionLookupMaps> {
+  const { payeeMap, categoryMap, transferPayeeTargets } = await getLookupMaps();
+  return {
+    payeeMap,
+    categoryMap,
+    transferPayeeTargets,
+    accountMap: new Map(accounts.map(a => [a.id, a.name])),
+    accountOffbudget: new Map(
+      accounts.map(a => [a.id, a.offbudget ?? false]),
+    ),
+  };
+}
+
 /** Fetches and normalizes transactions for a month across all open accounts. */
 async function fetchMonthTransactionDetails(
   month: string,
 ): Promise<TransactionDetail[]> {
   await ensureConnected();
   const { start, end } = monthDateRange(month);
-  const accounts = await api.getAccounts() as AccountEntity[];
-  const { payeeMap, categoryMap, transferPayeeTargets } = await getLookupMaps();
-  const accountMap = new Map(accounts.map(a => [a.id, a.name]));
-  const accountOffbudget = new Map(
-    accounts.map(a => [a.id, a.offbudget ?? false]),
-  );
+  const accounts = (await api.getAccounts()) as AccountEntity[];
+  const maps = await getTransactionLookupMaps(accounts);
 
   const items: TransactionDetail[] = [];
 
@@ -195,37 +264,45 @@ async function fetchMonthTransactionDetails(
       continue;
     }
 
-    const txs = await api.getTransactions(account.id, start, end);
+    const txs = (await api.getTransactions(
+      account.id,
+      start,
+      end,
+    )) as ActualTransaction[];
     for (const tx of txs) {
-      if (tx.is_parent || tx.tombstone || tx.starting_balance_flag) {
-        continue;
+      const detail = toTransactionDetail(tx, account, maps);
+      if (detail) {
+        items.push(detail);
       }
-
-      const payee =
-        (tx.payee && payeeMap.get(tx.payee)) ||
-        tx.imported_payee ||
-        'Unknown payee';
-
-      items.push({
-        id: tx.id,
-        date: tx.date,
-        payee,
-        amount: tx.amount,
-        categoryName: tx.category ? categoryMap.get(tx.category) ?? null : null,
-        accountName: accountMap.get(tx.account) ?? 'Unknown account',
-        accountId: account.id,
-        payeeId: tx.payee ?? null,
-        isTransfer: isNonCategorizableTransfer(
-          tx,
-          account,
-          transferPayeeTargets,
-          accountOffbudget,
-        ),
-      });
     }
   }
 
   return items.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Fetches every transaction on one account (newest first, no month cap). */
+async function fetchAccountTransactionItems(
+  account: AccountItem,
+): Promise<TransactionItem[]> {
+  await ensureConnected();
+  const accounts = (await api.getAccounts()) as AccountEntity[];
+  const accountEntity = accounts.find(a => a.id === account.id);
+  if (!accountEntity) {
+    return [];
+  }
+
+  const maps = await getTransactionLookupMaps(accounts);
+  const txs = (await api.getTransactions(
+    account.id,
+    ACCOUNT_LEDGER_START,
+    ACCOUNT_LEDGER_END,
+  )) as ActualTransaction[];
+
+  return txs
+    .map(tx => toTransactionDetail(tx, accountEntity, maps))
+    .filter((detail): detail is TransactionDetail => detail != null)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+    .map(toTransactionItem);
 }
 
 /** Maps a transaction detail to a client-safe display item. */
@@ -596,6 +673,20 @@ export async function getRecentTransactions(
   return { month: resolvedMonth, transactions };
 }
 
+/** Loads recent month transactions for a known account. */
+async function loadAccountMonthDetail(
+  account: AccountItem,
+  month?: string,
+): Promise<AccountDetail> {
+  const resolvedMonth = resolveMonth(month);
+  const transactions = (await fetchMonthTransactionDetails(resolvedMonth))
+    .filter(tx => tx.accountId === account.id)
+    .slice(0, 20)
+    .map(toTransactionItem);
+
+  return { account, transactions, month: resolvedMonth };
+}
+
 /** Returns a single account with its recent transactions for a budget month. */
 export async function getAccountDetail(
   accountName: string,
@@ -616,13 +707,21 @@ export async function getAccountDetail(
     };
   }
 
-  const account = matches[0];
-  const resolvedMonth = resolveMonth(month);
-  const transactions = (await fetchMonthTransactionDetails(resolvedMonth))
-    .filter(tx => tx.accountId === account.id)
-    .slice(0, 20)
-    .map(toTransactionItem);
+  return loadAccountMonthDetail(matches[0], month);
+}
 
+/** Returns a single account by id with its full transaction history. */
+export async function getAccountDetailById(
+  accountId: string,
+): Promise<AccountDetail | { error: string }> {
+  const { accounts } = await getAccountsSummary();
+  const account = accounts.find(a => a.id === accountId);
+
+  if (!account) {
+    return { error: `No account found with id "${accountId}".` };
+  }
+
+  const transactions = await fetchAccountTransactionItems(account);
   return { account, transactions };
 }
 

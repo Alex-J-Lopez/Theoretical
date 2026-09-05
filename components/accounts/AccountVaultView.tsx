@@ -1,0 +1,111 @@
+import Link from 'next/link';
+
+import { formatMoney } from '@/lib/money';
+import type { AccountItem, AccountsSummary } from '@/lib/types';
+
+import {
+  accountBalanceClassName,
+  groupAccounts,
+  offBudgetTotal,
+} from '@/components/accounts/account-display';
+
+/** Actual-style vault: summary totals plus grouped on/off-budget account lists. */
+export function AccountVaultView({ data }: { data: AccountsSummary }) {
+  const { onBudget, offBudget } = groupAccounts(data.accounts);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <AccountSummaryRow label="All accounts" amount={data.netWorth} />
+
+      {onBudget.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <AccountSummaryRow label="On budget" amount={data.totalBalance} />
+          <AccountGroupCard accounts={onBudget} />
+        </section>
+      )}
+
+      {offBudget.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <AccountSummaryRow
+            label="Off budget"
+            amount={offBudgetTotal(data)}
+          />
+          <AccountGroupCard accounts={offBudget} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function AccountSummaryRow({
+  label,
+  amount,
+}: {
+  label: string;
+  amount: number;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-1 py-1.5">
+      <span className="flex min-w-0 items-center gap-0.5 text-sm text-foreground">
+        <span className="truncate">{label}</span>
+        <ChevronRightIcon />
+      </span>
+      <span
+        className={`shrink-0 text-sm tabular-nums ${accountBalanceClassName(amount)}`}
+      >
+        {formatMoney(amount)}
+      </span>
+    </div>
+  );
+}
+
+function AccountGroupCard({ accounts }: { accounts: AccountItem[] }) {
+  return (
+    <div className="overflow-hidden rounded-xl bg-card">
+      <div className="divide-y divide-border">
+        {accounts.map(account => (
+          <AccountListRow key={account.id} account={account} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AccountListRow({ account }: { account: AccountItem }) {
+  return (
+    <Link
+      href={`/accounts/${account.id}`}
+      className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-background/80"
+    >
+      <p className="min-w-0 truncate text-sm font-medium text-foreground">
+        {account.name}
+      </p>
+      <p
+        className={`shrink-0 text-sm tabular-nums ${accountBalanceClassName(account.balance)}`}
+      >
+        {formatMoney(account.balance)}
+      </p>
+    </Link>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0 text-muted"
+    >
+      <path
+        d="M6 4L10 8L6 12"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

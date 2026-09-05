@@ -244,6 +244,8 @@ export type RecentTransactions = {
 export type AccountDetail = {
   account: AccountItem;
   transactions: TransactionItem[];
+  /** Budget month when transactions are month-scoped (`YYYY-MM`). Omitted for full history. */
+  month?: string;
 };
 
 export type CategoryTransactions = {

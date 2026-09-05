@@ -1,6 +1,8 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import type { CategoryRanking } from '@/lib/types';
 
+import { Money } from '@/components/privacy/Money';
 import { ProgressBar } from './ProgressBar';
 
 /** Ranked list of top spending categories with bar widths. */
@@ -15,8 +17,10 @@ export function CategoryRankingCard({ data }: { data: CategoryRanking }) {
 
   return (
     <div className="overflow-hidden rounded-xl bg-card">
-      <h3 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
-        Top spending · {formatMoney(data.totalSpent)} total
+      <h3 className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
+        Top spending ·
+        <Money value={data.totalSpent} field="spent" className="text-xs tabular-nums" />
+        total
       </h3>
       <div className="divide-y divide-border">
         {data.categories.map(item => (
@@ -27,7 +31,7 @@ export function CategoryRankingCard({ data }: { data: CategoryRanking }) {
                 {item.name}
               </span>
               <span className="shrink-0 text-sm tabular-nums text-foreground">
-                {formatMoney(item.spent)}
+                <Money value={item.spent} field="spent" className="text-sm tabular-nums" />
               </span>
             </div>
             <ProgressBar

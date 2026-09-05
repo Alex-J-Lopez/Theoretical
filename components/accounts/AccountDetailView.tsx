@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
-import { formatMoney } from '@/lib/money';
 import type { AccountDetail } from '@/lib/types';
+
+import { Money } from '@/components/privacy/Money';
 
 import {
   AppShell,
@@ -157,17 +158,19 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
                 {account.offbudget ? 'Off budget' : 'On budget'}
                 {account.type ? ` · ${formatAccountType(account.type)}` : ''}
               </p>
-              <p
+              <Money
+                value={account.balance}
+                field="balance"
                 className={`mt-1 text-2xl font-semibold tabular-nums ${accountBalanceClassName(account.balance)}`}
-              >
-                {formatMoney(account.balance)}
-              </p>
+              />
               {account.balanceCurrent != null && (
-                <p className="mt-3 border-t border-border pt-3 text-xs text-muted">
+                <p className="mt-3 flex items-center gap-1 border-t border-border pt-3 text-xs text-muted">
                   Bank-reported balance:{' '}
-                  <span className="font-medium tabular-nums text-foreground">
-                    {formatMoney(account.balanceCurrent)}
-                  </span>
+                  <Money
+                    value={account.balanceCurrent}
+                    field="balance"
+                    className="font-medium tabular-nums text-foreground"
+                  />
                 </p>
               )}
             </section>

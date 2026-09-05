@@ -1,8 +1,10 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import type { BudgetData } from '@/lib/types';
 
 import { BudgetSummaryCards } from '@/components/BudgetSummary';
 import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
+import { Money } from '@/components/privacy/Money';
 
 /** Renders getBudgetOverview tool output with summary cards and envelope lists. */
 export function BudgetOverviewResult({ data }: { data: BudgetData }) {
@@ -111,9 +113,11 @@ export function OverspendingAlert({
         <p className="text-xs font-medium uppercase tracking-wide text-negative">
           Overspending
         </p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums text-negative">
-          {formatMoney(data.totalOver)}
-        </p>
+        <Money
+          value={data.totalOver}
+          field="spent"
+          className="mt-1 text-2xl font-semibold tabular-nums text-negative"
+        />
         <p className="mt-1 text-sm text-muted">
           {data.count} envelope{data.count === 1 ? '' : 's'} over budget
         </p>
@@ -142,11 +146,11 @@ export function ToBudgetGauge({
       <p className="text-xs font-medium uppercase tracking-wide text-muted">
         To budget
       </p>
-      <p
+      <Money
+        value={data.toBudget}
+        field="balance"
         className={`mt-1 text-2xl font-semibold tabular-nums ${isNegative ? 'text-negative' : data.isZeroBased ? 'text-mint' : 'text-foreground'}`}
-      >
-        {formatMoney(data.toBudget)}
-      </p>
+      />
       <p className="mt-2 text-sm text-muted">
         {data.isZeroBased
           ? 'Every dollar is assigned — zero-based budget complete.'
@@ -179,7 +183,10 @@ export function BudgetHealthBadge({
       <div className="mt-3 flex gap-4 text-xs text-muted">
         <span>{data.overspentCount} overspent</span>
         <span>{data.percentEnvelopesOver}% of envelopes</span>
-        <span>{formatMoney(data.toBudget)} to budget</span>
+        <span className="flex items-center gap-1">
+          <Money value={data.toBudget} field="balance" className="text-xs tabular-nums" />
+          to budget
+        </span>
       </div>
     </div>
   );

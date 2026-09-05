@@ -1,4 +1,5 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import type {
   AccountDetail,
   AccountsSummary,
@@ -7,6 +8,7 @@ import type {
 } from '@/lib/types';
 
 import { AccountVaultView } from '@/components/accounts/AccountVaultView';
+import { Money } from '@/components/privacy/Money';
 import { TransactionFeed } from '@/components/accounts/TransactionFeed';
 import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
 
@@ -23,9 +25,11 @@ export function AccountDetailCard({ data }: { data: AccountDetail }) {
     <div className="flex flex-col gap-3">
       <div className="rounded-xl bg-card px-4 py-4">
         <p className="text-sm font-medium text-foreground">{data.account.name}</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-          {formatMoney(data.account.balance)}
-        </p>
+        <Money
+          value={data.account.balance}
+          field="balance"
+          className="mt-1 text-2xl font-semibold tabular-nums text-foreground"
+        />
       </div>
       <TransactionFeed
         transactions={data.transactions}
@@ -91,9 +95,11 @@ export function PayeeLeaderboardCard({ data }: { data: PayeeLeaderboard }) {
                 {item.transactionCount === 1 ? '' : 's'}
               </p>
             </div>
-            <p className="shrink-0 text-sm font-medium tabular-nums text-foreground">
-              {formatMoney(-item.spent)}
-            </p>
+            <Money
+              value={-item.spent}
+              field="spent"
+              className="shrink-0 text-sm font-medium tabular-nums text-foreground"
+            />
           </div>
         ))}
       </div>

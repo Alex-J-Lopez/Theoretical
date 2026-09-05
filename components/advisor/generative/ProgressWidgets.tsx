@@ -1,4 +1,5 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import type {
   EnvelopeComparison,
   EnvelopeProgress,
@@ -6,6 +7,7 @@ import type {
 } from '@/lib/types';
 
 import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
+import { Money } from '@/components/privacy/Money';
 
 import { ProgressBar } from './ProgressBar';
 
@@ -35,8 +37,10 @@ export function EnvelopeProgressGrid({ data }: { data: EnvelopeProgress }) {
               percent={item.percentUsed}
               variant={item.percentUsed > 100 ? 'negative' : 'mint'}
             />
-            <p className="text-xs text-muted">
-              {formatMoney(item.spent)} of {formatMoney(item.budgeted)}
+            <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+              <Money value={item.spent} field="spent" className="text-xs tabular-nums" />
+              of
+              <Money value={item.budgeted} field="budgeted" className="text-xs tabular-nums" />
             </p>
           </div>
         ))}
@@ -69,10 +73,12 @@ export function CompareEnvelopesCard({
             </div>
             <div className="px-3 py-3">
               <p className="text-lg font-semibold tabular-nums text-foreground">
-                {formatMoney(envelope.spent)}
+                <Money value={envelope.spent} field="spent" className="text-lg font-semibold tabular-nums" />
               </p>
-              <p className="text-xs text-muted">
-                of {formatMoney(envelope.budgeted)} budgeted
+              <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                of
+                <Money value={envelope.budgeted} field="budgeted" className="text-xs tabular-nums" />
+                budgeted
               </p>
               <div className="mt-2">
                 <ProgressBar
@@ -90,9 +96,10 @@ export function CompareEnvelopesCard({
                 />
               </div>
               <p
-                className={`mt-1 text-xs tabular-nums ${envelope.balance < 0 ? 'text-negative' : 'text-mint'}`}
+                className={`mt-1 flex items-center gap-1 text-xs tabular-nums ${envelope.balance < 0 ? 'text-negative' : 'text-mint'}`}
               >
-                {formatMoney(envelope.balance)} left
+                <Money value={envelope.balance} field="balance" className="text-xs tabular-nums" />
+                left
               </p>
             </div>
           </div>

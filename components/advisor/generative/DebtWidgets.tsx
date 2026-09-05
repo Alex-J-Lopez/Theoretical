@@ -12,6 +12,9 @@ import type {
   ExtraDebtPaymentPreview,
 } from '@/lib/types';
 
+import { Money, Squiggle } from '@/components/privacy/Money';
+import { usePrivacy } from '@/components/privacy/PrivacyProvider';
+
 import type { CategorizationReviewCallbacks } from './CategorizationWidgets';
 
 type SaveState = 'idle' | 'saving' | 'done' | 'cancelled' | 'error';
@@ -45,6 +48,7 @@ function DebtPayoffComparisonChart({
   interestSavedCents: number | null;
 }) {
   const sampled = useMemo(() => downsamplePoints(points, 64), [points]);
+  const { loaded, isHidden } = usePrivacy();
 
   if (sampled.length < 2) {
     return null;
@@ -179,7 +183,9 @@ function DebtPayoffComparisonChart({
               className="fill-[var(--mint)]"
               style={{ fontSize: 10, fontWeight: 600 }}
             >
-              −{formatMoney(interestSavedCents)} interest
+              {loaded && !isHidden('spent')
+                ? `−${formatMoney(interestSavedCents)} interest`
+                : <Squiggle widthChars={formatMoney(interestSavedCents).length} />}
             </text>
           </g>
         ) : null}
@@ -206,7 +212,9 @@ function DebtPayoffComparisonChart({
           className="fill-[var(--muted)]"
           style={{ fontSize: 9 }}
         >
-          {formatMoney(maxBalance)}
+          {loaded && !isHidden('balance')
+            ? formatMoney(maxBalance)
+            : <Squiggle widthChars={formatMoney(maxBalance).length} />}
         </text>
         <text
           x={4}
@@ -271,12 +279,15 @@ export function DebtProfileConfirmCard({
       </p>
       <div className="flex flex-col gap-1 text-sm text-foreground">
         <p className="font-medium">{data.accountName}</p>
-        <p className="text-xs text-muted">
-          Balance {formatMoney(data.currentBalanceCents)} · {data.kind}
+        <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+          Balance
+          <Money value={data.currentBalanceCents} field="balance" className="text-xs tabular-nums" />
+          · {data.kind}
         </p>
-        <p className="text-xs tabular-nums">
-          APR {data.aprPercent}% · Payment{' '}
-          {formatMoney(data.plannedPaymentCents)}/mo
+        <p className="flex flex-wrap items-center gap-1 text-xs tabular-nums">
+          APR {data.aprPercent}% · Payment
+          <Money value={data.plannedPaymentCents} field="balance" className="text-xs tabular-nums" />
+          /mo
         </p>
         <p className="text-xs text-muted">
           Envelope: {data.paymentCategoryName}
@@ -357,8 +368,9 @@ export function DebtProfilesSummaryCard({
               <p className="text-sm font-medium text-foreground">
                 {debt.accountName}
               </p>
-              <p className="text-xs tabular-nums text-muted">
-                {formatMoney(debt.balanceCents)} owed
+              <p className="flex items-center gap-1 text-xs tabular-nums text-muted">
+                <Money value={debt.balanceCents} field="balance" className="text-xs tabular-nums" />
+                owed
               </p>
             </div>
             <span
@@ -377,10 +389,10 @@ export function DebtProfilesSummaryCard({
             </p>
           ) : null}
           {debt.profile ? (
-            <p className="mt-1 text-xs text-muted">
-              {debt.profile.aprPercent}% APR ·{' '}
-              {formatMoney(debt.profile.plannedPaymentCents)}/mo ·{' '}
-              {debt.profile.paymentCategoryName}
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
+              {debt.profile.aprPercent}% APR ·
+              <Money value={debt.profile.plannedPaymentCents} field="balance" className="text-xs tabular-nums" />
+              /mo · {debt.profile.paymentCategoryName}
             </p>
           ) : null}
         </div>
@@ -401,10 +413,14 @@ export function ExtraDebtPaymentCard({
         Extra payment preview
       </p>
       <p className="text-sm font-medium text-foreground">{data.accountName}</p>
-      <p className="text-xs text-muted">
-        Balance {formatMoney(data.currentBalanceCents)} · Plan{' '}
-        {formatMoney(data.plannedPaymentCents)} +{' '}
-        {formatMoney(data.extraPaymentCents)} extra
+      <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+        Balance
+        <Money value={data.currentBalanceCents} field="balance" className="text-xs tabular-nums" />
+        · Plan
+        <Money value={data.plannedPaymentCents} field="balance" className="text-xs tabular-nums" />
+        +
+        <Money value={data.extraPaymentCents} field="balance" className="text-xs tabular-nums" />
+        extra
       </p>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-lg bg-background px-3 py-2">
@@ -414,8 +430,9 @@ export function ExtraDebtPaymentCard({
               ? 'Never'
               : `${data.baseline.months} mo`}
           </p>
-          <p className="text-xs text-muted">
-            Interest {formatMoney(data.baseline.totalInterestCents)}
+          <p className="flex items-center gap-1 text-xs text-muted">
+            Interest
+            <Money value={data.baseline.totalInterestCents} field="spent" className="text-xs tabular-nums" />
           </p>
         </div>
         <div className="rounded-lg bg-mint/10 px-3 py-2">
@@ -425,8 +442,9 @@ export function ExtraDebtPaymentCard({
               ? 'Never'
               : `${data.withExtra.months} mo`}
           </p>
-          <p className="text-xs text-muted">
-            Interest {formatMoney(data.withExtra.totalInterestCents)}
+          <p className="flex items-center gap-1 text-xs text-muted">
+            Interest
+            <Money value={data.withExtra.totalInterestCents} field="spent" className="text-xs tabular-nums" />
           </p>
         </div>
       </div>
@@ -461,8 +479,10 @@ export function DebtStrategyComparisonCard({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">
-        Strategy comparison · {formatMoney(data.extraPaymentCents)} extra / mo
+      <p className="flex flex-wrap items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted">
+        Strategy comparison ·
+        <Money value={data.extraPaymentCents} field="balance" className="text-xs tabular-nums" />
+        extra / mo
       </p>
       {data.strategies.map(row => (
         <div
@@ -479,8 +499,9 @@ export function DebtStrategyComparisonCard({
                 : `${row.monthsToDebtFree} mo`}
             </p>
           </div>
-          <p className="mt-1 text-xs text-muted">
-            Interest {formatMoney(row.totalInterestCents)}
+          <p className="mt-1 flex items-center gap-1 text-xs text-muted">
+            Interest
+            <Money value={row.totalInterestCents} field="spent" className="text-xs tabular-nums" />
           </p>
           {row.order.length > 0 ? (
             <p className="mt-1 text-xs text-muted">

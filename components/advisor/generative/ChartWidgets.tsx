@@ -1,10 +1,12 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import type {
   BudgetUtilization,
   IncomeVsExpenses,
   SpendingBreakdown,
 } from '@/lib/types';
 
+import { Money } from '@/components/privacy/Money';
 import { ProgressBar } from './ProgressBar';
 
 const SEGMENT_COLORS = [
@@ -35,8 +37,9 @@ export function SpendingBreakdownChart({ data }: { data: SpendingBreakdown }) {
         ))}
       </div>
       <div className="overflow-hidden rounded-xl bg-card">
-        <h3 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
-          Spending breakdown · {formatMoney(data.totalSpent)}
+        <h3 className="flex items-center gap-1 border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          Spending breakdown ·{' '}
+          <Money value={data.totalSpent} field="spent" className="text-xs tabular-nums" />
         </h3>
         <div className="divide-y divide-border">
           {data.segments.map((segment, index) => (
@@ -51,9 +54,11 @@ export function SpendingBreakdownChart({ data }: { data: SpendingBreakdown }) {
                 <span className="text-sm text-foreground">{segment.name}</span>
               </div>
               <div className="text-right">
-                <p className="text-sm tabular-nums text-foreground">
-                  {formatMoney(segment.spent)}
-                </p>
+                <Money
+                  value={segment.spent}
+                  field="spent"
+                  className="text-sm tabular-nums text-foreground"
+                />
                 <p className="text-xs text-muted">{segment.percent}%</p>
               </div>
             </div>
@@ -77,9 +82,11 @@ export function IncomeVsExpensesBar({ data }: { data: IncomeVsExpenses }) {
         <div>
           <div className="mb-1 flex justify-between text-sm">
             <span className="text-mint">Income</span>
-            <span className="tabular-nums text-foreground">
-              {formatMoney(data.income)}
-            </span>
+            <Money
+              value={data.income}
+              field="balance"
+              className="tabular-nums text-foreground"
+            />
           </div>
           <ProgressBar
             percent={Math.round((data.income / max) * 100)}
@@ -89,9 +96,11 @@ export function IncomeVsExpensesBar({ data }: { data: IncomeVsExpenses }) {
         <div>
           <div className="mb-1 flex justify-between text-sm">
             <span className="text-foreground">Expenses</span>
-            <span className="tabular-nums text-foreground">
-              {formatMoney(data.expenses)}
-            </span>
+            <Money
+              value={data.expenses}
+              field="spent"
+              className="tabular-nums text-foreground"
+            />
           </div>
           <ProgressBar
             percent={Math.round((data.expenses / max) * 100)}
@@ -101,11 +110,11 @@ export function IncomeVsExpensesBar({ data }: { data: IncomeVsExpenses }) {
       </div>
       <div className="mt-4 border-t border-border pt-3">
         <p className="text-xs text-muted">Net</p>
-        <p
+        <Money
+          value={data.net}
+          field="balance"
           className={`text-lg font-semibold tabular-nums ${data.net >= 0 ? 'text-mint' : 'text-negative'}`}
-        >
-          {formatMoney(data.net)}
-        </p>
+        />
       </div>
     </div>
   );
@@ -128,23 +137,27 @@ export function BudgetUtilizationBar({ data }: { data: BudgetUtilization }) {
       <div className="mt-4 grid grid-cols-3 gap-2 text-center">
         <div>
           <p className="text-xs text-muted">Budgeted</p>
-          <p className="text-sm font-medium tabular-nums">
-            {formatMoney(data.budgeted)}
-          </p>
+          <Money
+            value={data.budgeted}
+            field="budgeted"
+            className="text-sm font-medium tabular-nums"
+          />
         </div>
         <div>
           <p className="text-xs text-muted">Spent</p>
-          <p className="text-sm font-medium tabular-nums">
-            {formatMoney(data.spent)}
-          </p>
+          <Money
+            value={data.spent}
+            field="spent"
+            className="text-sm font-medium tabular-nums"
+          />
         </div>
         <div>
           <p className="text-xs text-muted">Remaining</p>
-          <p
+          <Money
+            value={data.remaining}
+            field="balance"
             className={`text-sm font-medium tabular-nums ${data.remaining < 0 ? 'text-negative' : 'text-mint'}`}
-          >
-            {formatMoney(data.remaining)}
-          </p>
+          />
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 
-import { formatMoney } from '@/lib/money';
 import type { AccountItem, AccountsSummary } from '@/lib/types';
+
+import { Money } from '@/components/privacy/Money';
 
 import {
   accountBalanceClassName,
@@ -50,11 +51,11 @@ function AccountSummaryRow({
         <span className="truncate">{label}</span>
         <ChevronRightIcon />
       </span>
-      <span
+      <Money
+        value={amount}
+        field="balance"
         className={`shrink-0 text-sm tabular-nums ${accountBalanceClassName(amount)}`}
-      >
-        {formatMoney(amount)}
-      </span>
+      />
     </div>
   );
 }
@@ -80,11 +81,11 @@ function AccountListRow({ account }: { account: AccountItem }) {
       <p className="min-w-0 truncate text-sm font-medium text-foreground">
         {account.name}
       </p>
-      <p
+      <Money
+        value={account.balance}
+        field="balance"
         className={`shrink-0 text-sm tabular-nums ${accountBalanceClassName(account.balance)}`}
-      >
-        {formatMoney(account.balance)}
-      </p>
+      />
     </Link>
   );
 }

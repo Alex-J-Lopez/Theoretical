@@ -1,5 +1,6 @@
-import { formatMoney } from '@/lib/money';
 import type { TransactionItem } from '@/lib/types';
+
+import { Money } from '@/components/privacy/Money';
 
 /** Formats category or transfer label for transaction list rows. */
 function transactionCategorySuffix(tx: TransactionItem): string {
@@ -48,11 +49,11 @@ export function TransactionFeed({
                 {transactionCategorySuffix(tx)}
               </p>
             </div>
-            <p
+            <Money
+              value={tx.amount}
+              field="balance"
               className={`shrink-0 text-sm font-medium tabular-nums ${tx.amount < 0 ? 'text-foreground' : 'text-mint'}`}
-            >
-              {formatMoney(tx.amount)}
-            </p>
+            />
           </div>
         ))}
       </div>

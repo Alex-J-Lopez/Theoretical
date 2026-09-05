@@ -1,8 +1,7 @@
 'use client';
 
-import { formatMoney } from '@/lib/money';
-
 import { EnvelopeIconChip } from '@/components/EnvelopeIconChip';
+import { Money } from '@/components/privacy/Money';
 import { ProgressBar } from '@/components/ProgressBar';
 
 import {
@@ -27,9 +26,11 @@ export function EnvelopeCard({ envelope }: EnvelopeDisplayProps) {
         </p>
         <p className="shrink-0 font-mono text-sm font-medium tabular-nums">
           <span className="text-foreground">Balance:</span>{' '}
-          <span className={isOverspent ? 'text-negative' : 'text-mint'}>
-            {formatMoney(envelope.balance)}
-          </span>
+          <Money
+            value={envelope.balance}
+            field="balance"
+            className={isOverspent ? 'text-negative' : 'text-mint'}
+          />
         </p>
       </div>
 
@@ -50,13 +51,13 @@ export function EnvelopeCard({ envelope }: EnvelopeDisplayProps) {
       )}
 
       <div className="mt-2 flex items-center justify-between">
-        <p className="text-xs text-muted">
-          Spent: {formatMoney(envelope.spent)}
+        <p className="flex items-center gap-1 text-xs text-muted">
+          Spent:{' '}
+          <Money value={envelope.spent} field="spent" className="text-xs tabular-nums" />
         </p>
-        <p
-          className={`text-xs tabular-nums text-foreground`}
-        >
-          Budgeted: {formatMoney(envelope.budgeted)}
+        <p className="flex items-center gap-1 text-xs tabular-nums text-foreground">
+          Budgeted:{' '}
+          <Money value={envelope.budgeted} field="budgeted" className="text-xs tabular-nums" />
         </p>
       </div>
     </div>

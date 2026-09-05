@@ -12,7 +12,7 @@ import {
 
 import { AppShell, pageHeaderClassName, pageMainClassName, pageTitleClassName } from '@/components/AppShell';
 import { BudgetSummaryCards } from './BudgetSummary';
-import { EnvelopeRow, EnvelopeTableHeader } from './EnvelopeRow';
+import { EnvelopeCard } from '@/components/envelope/EnvelopeCard';
 
 type BudgetState =
   | { status: 'loading' }
@@ -152,34 +152,31 @@ export function BudgetPage() {
         )}
 
         {state.status === 'ready' && (
-          <div className="md:grid md:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] md:items-start md:gap-8">
-            <aside className="md:sticky md:top-0">
-              <BudgetSummaryCards summary={state.data.summary} />
-            </aside>
+          <div className="flex flex-col">
+            <BudgetSummaryCards summary={state.data.summary} variant="hero" />
 
-            <div className="mt-4 flex flex-col gap-3 md:mt-0">
-              {groupEnvelopes(state.data).map(group => (
-                <section
-                  key={group.name}
-                  className="overflow-hidden rounded-xl bg-card"
-                >
-                  <h2 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted md:text-sm">
-                    {group.name}
-                  </h2>
-                  <EnvelopeTableHeader />
-                  <div className="divide-y divide-border">
+            <div className="mt-4">
+              <h2 className="text-lg font-semibold text-foreground">
+                Envelopes
+              </h2>
+              <div className="mt-3 flex flex-col gap-3">
+                {groupEnvelopes(state.data).map(group => (
+                  <section key={group.name} className="flex flex-col gap-3">
+                    <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                      {group.name}
+                    </h3>
                     {group.envelopes.map(envelope => (
-                      <EnvelopeRow key={envelope.id} envelope={envelope} />
+                      <EnvelopeCard key={envelope.id} envelope={envelope} />
                     ))}
-                  </div>
-                </section>
-              ))}
+                  </section>
+                ))}
 
-              {state.data.envelopes.length === 0 && (
-                <p className="py-8 text-center text-sm text-muted">
-                  No expense categories found.
-                </p>
-              )}
+                {state.data.envelopes.length === 0 && (
+                  <p className="py-8 text-center text-sm text-muted">
+                    No expense categories found.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         )}

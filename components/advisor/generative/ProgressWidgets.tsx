@@ -5,7 +5,7 @@ import type {
   SpendingPace,
 } from '@/lib/types';
 
-import { EnvelopeRow } from '@/components/EnvelopeRow';
+import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
 
 import { ProgressBar } from './ProgressBar';
 
@@ -107,7 +107,7 @@ export function SpendingPaceCard({ data }: { data: SpendingPace }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-xl bg-card">
-        <EnvelopeRow envelope={data.envelope} />
+        <EnvelopeListRow envelope={data.envelope} />
       </div>
       <div
         className={`rounded-xl border px-4 py-3 ${data.onTrack ? 'border-mint/30 bg-mint/10' : 'border-negative/30 bg-negative/10'}`}

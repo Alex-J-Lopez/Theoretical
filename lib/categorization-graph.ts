@@ -2,6 +2,10 @@ import * as api from '@actual-app/api';
 
 import { ensureConnected } from './actual';
 import {
+  mapCategoryGroupsToExpenseMap,
+  type BudgetGroupInput,
+} from './budget-envelopes';
+import {
   computePayeeCategorySuggestion,
   fetchHistoricalExpenseTransactions,
   getUncategorizedTransactions,
@@ -20,12 +24,6 @@ import type {
   TransactionCategorizationProposal,
   TransactionDetail,
 } from './types';
-
-type CategoryEntity = {
-  id: string;
-  name: string;
-  is_income?: boolean;
-};
 
 type HistorySuggestion = {
   suggestedCategoryName: string | null;
@@ -104,13 +102,8 @@ async function loadExpenseCategoryMap(): Promise<{
   categoryIdByName: Map<string, string>;
 }> {
   await ensureConnected();
-  const categories = (await api.getCategories()) as CategoryEntity[];
-  const expense = categories.filter(c => c.name && !c.is_income);
-  const categoryIdByName = new Map(expense.map(c => [c.name, c.id]));
-  return {
-    expenseCategories: expense.map(c => c.name),
-    categoryIdByName,
-  };
+  const groups = (await api.getCategoryGroups()) as BudgetGroupInput[];
+  return mapCategoryGroupsToExpenseMap(groups);
 }
 
 /**

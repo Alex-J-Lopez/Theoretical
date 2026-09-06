@@ -74,19 +74,23 @@ function AccountGroupCard({ accounts }: { accounts: AccountItem[] }) {
 
 function AccountListRow({ account }: { account: AccountItem }) {
   return (
-    <Link
-      href={`/accounts/${account.id}`}
-      className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-background/80"
-    >
+    <div className="relative flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-background/80">
+      {/* Stretched link keeps the full row tappable without nesting the
+          Money reveal button inside an anchor (invalid HTML). */}
+      <Link
+        href={`/accounts/${account.id}`}
+        aria-label={`View ${account.name}`}
+        className="absolute inset-0"
+      />
       <p className="min-w-0 truncate text-sm font-medium text-foreground">
         {account.name}
       </p>
       <Money
         value={account.balance}
         field="balance"
-        className={`shrink-0 text-sm tabular-nums ${accountBalanceClassName(account.balance)}`}
+        className={`relative shrink-0 text-sm tabular-nums ${accountBalanceClassName(account.balance)}`}
       />
-    </Link>
+    </div>
   );
 }
 

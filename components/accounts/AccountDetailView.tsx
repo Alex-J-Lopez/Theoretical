@@ -244,7 +244,6 @@ export function AccountDetailView({ accountId }: { accountId: string }) {
           csvText={importSession.csvText}
           onClose={() => setImportSession(null)}
           onImported={() => {
-            setImportSession(null);
             void load();
           }}
         />

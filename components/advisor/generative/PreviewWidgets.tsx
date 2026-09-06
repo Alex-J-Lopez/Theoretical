@@ -4,10 +4,12 @@ import { useRef, useState } from 'react';
 
 import { formatMoney } from '@/lib/money';
 import type {
-  CategorizationSuggestion,
   CoverOverspendingPreview,
+  CategorizationSuggestion,
   ReallocationPreview,
 } from '@/lib/types';
+
+import { Money } from '@/components/privacy/Money';
 
 import type { CategorizationReviewCallbacks } from './CategorizationWidgets';
 
@@ -72,8 +74,10 @@ export function ReallocationPreviewCard({
         <p className="text-xs font-medium uppercase tracking-wide text-muted">
           {state === 'done' ? 'Applied' : 'Preview · confirm to apply'}
         </p>
-        <p className="mt-2 text-sm font-medium text-foreground">
-          Move {formatMoney(data.amount)} from{' '}
+        <p className="mt-2 flex flex-wrap items-center gap-1 text-sm font-medium text-foreground">
+          Move
+          <Money value={data.amount} field="budgeted" className="text-sm tabular-nums" />
+          from{' '}
           <span className="text-negative">{data.fromEnvelope.name}</span> to{' '}
           <span className="text-mint">{data.toEnvelope.name}</span>
         </p>
@@ -81,22 +85,26 @@ export function ReallocationPreviewCard({
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl bg-card px-3 py-3">
           <p className="text-xs text-muted">{data.fromEnvelope.name} after</p>
-          <p className="text-sm tabular-nums text-foreground">
-            {formatMoney(data.fromAfter.budgeted)} budgeted
+          <p className="flex items-center gap-1 text-sm tabular-nums text-foreground">
+            <Money value={data.fromAfter.budgeted} field="budgeted" className="text-sm tabular-nums" />
+            budgeted
           </p>
           <p
-            className={`text-xs tabular-nums ${data.fromAfter.balance < 0 ? 'text-negative' : 'text-mint'}`}
+            className={`flex items-center gap-1 text-xs tabular-nums ${data.fromAfter.balance < 0 ? 'text-negative' : 'text-mint'}`}
           >
-            {formatMoney(data.fromAfter.balance)} left
+            <Money value={data.fromAfter.balance} field="balance" className="text-xs tabular-nums" />
+            left
           </p>
         </div>
         <div className="rounded-xl bg-card px-3 py-3">
           <p className="text-xs text-muted">{data.toEnvelope.name} after</p>
-          <p className="text-sm tabular-nums text-foreground">
-            {formatMoney(data.toAfter.budgeted)} budgeted
+          <p className="flex items-center gap-1 text-sm tabular-nums text-foreground">
+            <Money value={data.toAfter.budgeted} field="budgeted" className="text-sm tabular-nums" />
+            budgeted
           </p>
-          <p className="text-xs tabular-nums text-mint">
-            {formatMoney(data.toAfter.balance)} left
+          <p className="flex items-center gap-1 text-xs tabular-nums text-mint">
+            <Money value={data.toAfter.balance} field="balance" className="text-xs tabular-nums" />
+            left
           </p>
         </div>
       </div>
@@ -199,8 +207,10 @@ export function CoverOverspendingPreviewCard({
         <p className="text-xs font-medium uppercase tracking-wide text-muted">
           {state === 'done' ? 'Applied' : 'Preview · confirm to apply'}
         </p>
-        <p className="mt-2 text-sm text-foreground">
-          Cover {formatMoney(data.amountNeeded)} overspending in{' '}
+        <p className="mt-2 flex flex-wrap items-center gap-1 text-sm text-foreground">
+          Cover
+          <Money value={data.amountNeeded} field="spent" className="text-sm tabular-nums" />
+          overspending in{' '}
           <span className="font-medium">{data.envelope.name}</span> from to-budget
         </p>
       </div>
@@ -214,9 +224,12 @@ export function CoverOverspendingPreviewCard({
             ? 'Enough to-budget to cover'
             : 'Not enough to-budget to cover'}
         </p>
-        <p className="mt-1 text-xs text-muted">
-          To-budget: {formatMoney(data.toBudget)} →{' '}
-          {formatMoney(data.toBudgetAfter)} after
+        <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
+          To-budget:
+          <Money value={data.toBudget} field="balance" className="text-xs tabular-nums" />
+          →
+          <Money value={data.toBudgetAfter} field="balance" className="text-xs tabular-nums" />
+          after
         </p>
       </div>
       {error ? <p className="text-xs text-negative">{error}</p> : null}

@@ -1,17 +1,22 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import { formatMonthLabel } from '@/lib/month';
 import type { BudgetDigest, CategoryMonthChange, MonthComparison } from '@/lib/types';
+import type { PrivacyField } from '@/lib/privacy';
 
+import { Money } from '@/components/privacy/Money';
 import { ProgressBar } from './ProgressBar';
 
 type DeltaBadgeProps = {
   delta: number;
+  /** Privacy field the delta belongs to (drives redaction). */
+  field: PrivacyField;
   /** When true, a positive delta is good (e.g. income, net). */
   invertColors?: boolean;
 };
 
 /** Small pill showing a signed change amount. */
-function DeltaBadge({ delta, invertColors = false }: DeltaBadgeProps) {
+function DeltaBadge({ delta, field, invertColors = false }: DeltaBadgeProps) {
   if (delta === 0) {
     return <span className="text-xs text-muted">No change</span>;
   }
@@ -22,10 +27,10 @@ function DeltaBadge({ delta, invertColors = false }: DeltaBadgeProps) {
 
   return (
     <span
-      className={`text-xs font-medium tabular-nums ${isGood ? 'text-mint' : 'text-negative'}`}
+      className={`inline-flex items-center gap-0.5 text-xs font-medium tabular-nums ${isGood ? 'text-mint' : 'text-negative'}`}
     >
       {sign}
-      {formatMoney(Math.abs(delta))}
+      <Money value={Math.abs(delta)} field={field} className="text-xs font-medium tabular-nums" />
     </span>
   );
 }
@@ -34,21 +39,25 @@ function DeltaBadge({ delta, invertColors = false }: DeltaBadgeProps) {
 function ComparisonMetricRow({
   label,
   metric,
+  field,
   invertColors = false,
 }: {
   label: string;
   metric: MonthComparison['totalSpent'];
+  field: PrivacyField;
   invertColors?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2">
       <div className="min-w-0">
         <p className="text-sm text-foreground">{label}</p>
-        <p className="text-xs text-muted tabular-nums">
-          {formatMoney(metric.valueA)} vs {formatMoney(metric.valueB)}
+        <p className="flex flex-wrap items-center gap-1 text-xs text-muted tabular-nums">
+          <Money value={metric.valueA} field={field} className="text-xs tabular-nums" />
+          vs
+          <Money value={metric.valueB} field={field} className="text-xs tabular-nums" />
         </p>
       </div>
-      <DeltaBadge delta={metric.delta} invertColors={invertColors} />
+      <DeltaBadge delta={metric.delta} field={field} invertColors={invertColors} />
     </div>
   );
 }
@@ -61,12 +70,14 @@ function CategoryChangeRow({ change }: { change: CategoryMonthChange }) {
     <div className="flex items-center justify-between gap-3 px-4 py-2.5">
       <div className="min-w-0">
         <p className="truncate text-sm text-foreground">{change.name}</p>
-        <p className="text-xs text-muted tabular-nums">
-          {formatMoney(change.spentA)} vs {formatMoney(change.spentB)}
+        <p className="flex flex-wrap items-center gap-1 text-xs text-muted tabular-nums">
+          <Money value={change.spentA} field="spent" className="text-xs tabular-nums" />
+          vs
+          <Money value={change.spentB} field="spent" className="text-xs tabular-nums" />
         </p>
       </div>
       <div className="shrink-0 text-right">
-        <DeltaBadge delta={change.delta} />
+        <DeltaBadge delta={change.delta} field="spent" />
         {change.percentChange !== null && (
           <p
             className={`mt-0.5 text-xs tabular-nums ${isIncrease ? 'text-negative' : 'text-mint'}`}
@@ -92,14 +103,15 @@ export function MonthComparisonCard({ data }: { data: MonthComparison }) {
           {formatMonthLabel(data.monthA)} vs {formatMonthLabel(data.monthB)}
         </p>
         <div className="mt-3 divide-y divide-border">
-          <ComparisonMetricRow label="Total spent" metric={data.totalSpent} />
+          <ComparisonMetricRow label="Total spent" metric={data.totalSpent} field="spent" />
           <ComparisonMetricRow
             label="Total income"
             metric={data.totalIncome}
+            field="balance"
             invertColors
           />
-          <ComparisonMetricRow label="Total budgeted" metric={data.totalBudgeted} />
-          <ComparisonMetricRow label="Net" metric={data.net} invertColors />
+          <ComparisonMetricRow label="Total budgeted" metric={data.totalBudgeted} field="budgeted" />
+          <ComparisonMetricRow label="Net" metric={data.net} field="balance" invertColors />
         </div>
       </div>
 
@@ -157,7 +169,7 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
           <p
             className={`mt-1 text-lg font-semibold tabular-nums ${data.toBudget.toBudget < 0 ? 'text-negative' : data.toBudget.isZeroBased ? 'text-mint' : 'text-foreground'}`}
           >
-            {formatMoney(data.toBudget.toBudget)}
+            <Money value={data.toBudget.toBudget} field="balance" className="text-lg font-semibold tabular-nums" />
           </p>
         </div>
         <div className="rounded-xl bg-card px-3 py-3">
@@ -167,7 +179,7 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
           ) : (
             <>
               <p className="mt-1 text-lg font-semibold tabular-nums text-negative">
-                {formatMoney(data.overspending.totalOver)}
+                <Money value={data.overspending.totalOver} field="spent" className="text-lg font-semibold tabular-nums" />
               </p>
               <p className="text-xs text-muted">
                 {data.overspending.count} envelope
@@ -193,7 +205,7 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
                   {envelope.name}
                 </span>
                 <span className="shrink-0 text-sm tabular-nums text-negative">
-                  {formatMoney(envelope.balance)}
+                  <Money value={envelope.balance} field="balance" className="text-sm tabular-nums" />
                 </span>
               </div>
             ))}
@@ -210,7 +222,7 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
             <div className="mb-1 flex justify-between text-xs">
               <span className="text-mint">Income</span>
               <span className="tabular-nums text-foreground">
-                {formatMoney(data.incomeVsExpenses.income)}
+                <Money value={data.incomeVsExpenses.income} field="balance" className="text-xs tabular-nums" />
               </span>
             </div>
             <ProgressBar
@@ -222,7 +234,7 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
             <div className="mb-1 flex justify-between text-xs">
               <span className="text-foreground">Expenses</span>
               <span className="tabular-nums text-foreground">
-                {formatMoney(data.incomeVsExpenses.expenses)}
+                <Money value={data.incomeVsExpenses.expenses} field="spent" className="text-xs tabular-nums" />
               </span>
             </div>
             <ProgressBar
@@ -234,9 +246,10 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
           </div>
         </div>
         <p
-          className={`mt-3 text-sm font-semibold tabular-nums ${data.incomeVsExpenses.net >= 0 ? 'text-mint' : 'text-negative'}`}
+          className={`mt-3 flex items-center gap-1 text-sm font-semibold tabular-nums ${data.incomeVsExpenses.net >= 0 ? 'text-mint' : 'text-negative'}`}
         >
-          Net {formatMoney(data.incomeVsExpenses.net)}
+          Net
+          <Money value={data.incomeVsExpenses.net} field="balance" className="text-sm font-semibold tabular-nums" />
         </p>
       </div>
 
@@ -259,7 +272,7 @@ export function BudgetDigestCard({ data }: { data: BudgetDigest }) {
                 </div>
                 <div className="text-right">
                   <p className="text-sm tabular-nums text-foreground">
-                    {formatMoney(category.spent)}
+                    <Money value={category.spent} field="spent" className="text-sm tabular-nums" />
                   </p>
                   <p className="text-xs text-muted">{category.percentOfTotal}%</p>
                 </div>

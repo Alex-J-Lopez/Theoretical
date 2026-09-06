@@ -2,13 +2,14 @@
 
 import { useCallback, useState } from 'react';
 
-import { formatMoney } from '@/lib/money';
 import type {
   CategorizationApplyResult,
   CategorizationBatch,
   TransactionCategorizationProposal,
   UncategorizedTransactions,
 } from '@/lib/types';
+
+import { Money } from '@/components/privacy/Money';
 
 type RowStatus =
   | 'pending'
@@ -137,7 +138,7 @@ function CategorizationRow({
           </p>
         </div>
         <p className="shrink-0 text-sm font-medium tabular-nums text-negative">
-          {formatMoney(proposal.amount)}
+          <Money value={proposal.amount} field="balance" className="text-sm font-medium tabular-nums" />
         </p>
       </div>
 
@@ -517,7 +518,7 @@ export function UncategorizedTransactionsCard({
             </p>
           </div>
           <p className="shrink-0 text-sm tabular-nums text-negative">
-            {formatMoney(tx.amount)}
+            <Money value={tx.amount} field="balance" className="text-sm tabular-nums" />
           </p>
         </div>
       ))}

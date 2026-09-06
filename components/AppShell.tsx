@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { AppNav } from '@/components/AppNav';
 import { CategorizationNotificationBanner } from '@/components/CategorizationNotificationBanner';
+import { PrivacyButton } from '@/components/privacy/PrivacyButton';
 
 type AppShellProps = {
   children: ReactNode;
@@ -12,8 +13,18 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-background md:max-w-5xl">
       <CategorizationNotificationBanner />
+      <TopBar />
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       <AppNav />
+    </div>
+  );
+}
+
+/** Slim shared top bar hosting the privacy (eye) control on every tab. */
+function TopBar() {
+  return (
+    <div className="flex items-center justify-end border-b border-border px-2 py-1">
+      <PrivacyButton />
     </div>
   );
 }

@@ -1,116 +1,22 @@
-import { formatMoney } from '@/lib/money';
+'use client';
+
 import type {
   AccountDetail,
   AccountsSummary,
   CategoryTransactions,
   PayeeLeaderboard,
-  TransactionItem,
 } from '@/lib/types';
 
+import { AccountVaultView } from '@/components/accounts/AccountVaultView';
+import { Money } from '@/components/privacy/Money';
+import { TransactionFeed } from '@/components/accounts/TransactionFeed';
 import { EnvelopeListRow } from '@/components/envelope/EnvelopeListRow';
 
-/** Formats category or transfer label for transaction list rows. */
-function transactionCategorySuffix(tx: TransactionItem): string {
-  if (tx.isTransfer) {
-    return ' · Transfer';
-  }
-  if (tx.categoryName) {
-    return ` · ${tx.categoryName}`;
-  }
-  return '';
-}
+export { TransactionFeed };
 
-/** Card grid of account balances. */
+/** Vault list of account balances, shared with the Accounts page. */
 export function AccountVault({ data }: { data: AccountsSummary }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="rounded-xl bg-mint/10 px-4 py-3">
-        <p className="text-xs text-muted">Net worth</p>
-        <p className="text-xl font-semibold tabular-nums text-foreground">
-          {formatMoney(data.netWorth)}
-        </p>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-xl bg-card px-3 py-2.5">
-          <p className="text-xs text-muted">Total balance</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-            {formatMoney(data.totalBalance)}
-          </p>
-        </div>
-        <div className="rounded-xl bg-card px-3 py-2.5">
-          <p className="text-xs text-muted">Cash</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-mint">
-            {formatMoney(data.cash)}
-          </p>
-        </div>
-        <div className="rounded-xl bg-card px-3 py-2.5">
-          <p className="text-xs text-muted">Debt</p>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-negative">
-            {formatMoney(-data.debt)}
-          </p>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        {data.accounts.map(account => (
-          <div key={account.id} className="rounded-xl bg-card px-3 py-3">
-            <p className="truncate text-sm font-medium text-foreground">
-              {account.name}
-            </p>
-            {account.offbudget && (
-              <span className="text-xs text-muted">Off budget</span>
-            )}
-            <p className="mt-1 text-base font-semibold tabular-nums text-foreground">
-              {formatMoney(account.balance)}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Scrollable transaction list. */
-export function TransactionFeed({
-  transactions,
-  title = 'Recent transactions',
-}: {
-  transactions: TransactionItem[];
-  title?: string;
-}) {
-  if (transactions.length === 0) {
-    return <p className="text-sm text-muted">No transactions found.</p>;
-  }
-
-  return (
-    <div className="overflow-hidden rounded-xl bg-card">
-      <h3 className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
-        {title}
-      </h3>
-      <div className="divide-y divide-border">
-        {transactions.map(tx => (
-          <div
-            key={tx.id}
-            className="flex items-center justify-between gap-3 px-4 py-3"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">
-                {tx.payee}
-              </p>
-              <p className="text-xs text-muted">
-                {tx.date} · {tx.accountName}
-                {transactionCategorySuffix(tx)}
-              </p>
-            </div>
-            <p
-              className={`shrink-0 text-sm font-medium tabular-nums ${tx.amount < 0 ? 'text-foreground' : 'text-mint'}`}
-            >
-              {formatMoney(tx.amount)}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  return <AccountVaultView data={data} />;
 }
 
 /** Single account header with transaction list. */
@@ -119,9 +25,11 @@ export function AccountDetailCard({ data }: { data: AccountDetail }) {
     <div className="flex flex-col gap-3">
       <div className="rounded-xl bg-card px-4 py-4">
         <p className="text-sm font-medium text-foreground">{data.account.name}</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-          {formatMoney(data.account.balance)}
-        </p>
+        <Money
+          value={data.account.balance}
+          field="balance"
+          className="mt-1 text-2xl font-semibold tabular-nums text-foreground"
+        />
       </div>
       <TransactionFeed
         transactions={data.transactions}
@@ -187,9 +95,11 @@ export function PayeeLeaderboardCard({ data }: { data: PayeeLeaderboard }) {
                 {item.transactionCount === 1 ? '' : 's'}
               </p>
             </div>
-            <p className="shrink-0 text-sm font-medium tabular-nums text-foreground">
-              {formatMoney(-item.spent)}
-            </p>
+            <Money
+              value={-item.spent}
+              field="spent"
+              className="shrink-0 text-sm font-medium tabular-nums text-foreground"
+            />
           </div>
         ))}
       </div>

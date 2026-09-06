@@ -1,6 +1,6 @@
 'use client';
 
-import { formatMoney } from '@/lib/money';
+import { Money } from '@/components/privacy/Money';
 
 import {
   type EnvelopeDisplayProps,
@@ -22,16 +22,16 @@ export function EnvelopeTableRow({ envelope }: EnvelopeDisplayProps) {
         <p className="truncate text-sm font-medium text-foreground">
           {envelope.name}
         </p>
-        <p className="text-right text-sm tabular-nums text-foreground">
-          {formatMoney(envelope.budgeted)}
+        <p className="flex justify-end text-sm tabular-nums text-foreground">
+          <Money value={envelope.budgeted} field="budgeted" className="text-sm tabular-nums" />
         </p>
-        <p className="text-right text-sm tabular-nums text-muted">
-          {formatMoney(envelope.spent)}
+        <p className="flex justify-end text-sm tabular-nums text-muted">
+          <Money value={envelope.spent} field="spent" className="text-sm tabular-nums" />
         </p>
         <p
-          className={`text-right text-sm tabular-nums ${isOverspent ? 'text-negative' : 'text-mint'}`}
+          className={`flex justify-end text-sm tabular-nums ${isOverspent ? 'text-negative' : 'text-mint'}`}
         >
-          {formatMoney(envelope.balance)}
+          <Money value={envelope.balance} field="balance" className="text-sm tabular-nums" />
         </p>
       </div>
     </>
